@@ -10,33 +10,33 @@ Neither paper gives anything we could run. The constants are of the order 10+600
 
 ### Our per-instance certificate is three orders of magnitude tighter
 
-From `doc/issue48_sweep_results.csv` (49 areas): the gap between the multistart rounding and the lower bound at the same count, `gap_pct_vs_lower_bound` (see the second precision point below).
+The gap between the multistart rounding and the lower bound at the same count (see the second precision point below). S1 and S2 are the points the deck reports, for all 48 areas and country sums (`doc/deck_data.json`). Cross-λ takes the two sweep points either side of each crossing, in `doc/issue48_sweep_results.csv` (`gap_pct_vs_lower_bound`; 49 areas with the all-area aggregate).
 
 | point | LINEAR median / max | LOGISTIC median / max |
 |---|---|---|
-| S1 | 0.014 % / 0.13 % | 0.010 % / 0.08 % |
-| S2 | 0.020 % / 0.65 % | 0.022 % / 0.63 % |
-| cross-λ (two nearest sweep points) | max 0.07 % | max 0.07 % |
+| S1 | 0.013 % / 0.067 % | 0.010 % / 0.066 % |
+| S2 | 0.020 % / 0.087 % | 0.021 % / 0.11 % |
+| cross-λ (two nearest sweep points) | max 0.07 % | max 0.08 % |
 
-The worst-case hardness therefore does not bite where we draw conclusions. The deck can say so in one line: "in general no polynomial method can guarantee better than 1+2/e; per instance our LP bound certifies ≤ 0.65 % at S1, S2 and the cross-λ points".
+The worst-case hardness therefore does not bite where we draw conclusions. The deck can say so in one line: "in general no polynomial method can guarantee better than 1+2/e; per instance our LP bound certifies ≤ 0.12 % at S1, S2 and the cross-λ points".
 
 Two precision points:
 
 - **LOGISTIC is not a metric.** c(30)=0.62 > 2·c(15)=0.54, so the triangle inequality fails, and the metric guarantees (1+2/e included) apply to LINEAR only. For LOGISTIC our claim rests entirely on the LP certificate, which is fine, but we should not cite approximation theory for it.
-- **The bound for an integer count — fixed.** `travel_relax` bounds the optimum at the fractional count `sum_y`, but the rounding opens p = `n_open` ≈ round(`sum_y`). Where p > `sum_y` it is not a valid bound: 306 of the 2,941 sweep rows had a slightly *negative* gap against it, down to −0.09 % (SE3 LINEAR S1: −0.065 %). Weak duality on the priced count gives `opt_p ≥ travel_relax + λ·(sum_y − p)` for every integer p. Against that bound there are no negative gaps left, and the extremes hardly move (table above). It is now computed from the λ, `sum_y` and `n_open` columns every log already has, so no re-solve is needed. `build_deck_data.py` carries it as `lb`; the deck's "multi vs relax" cells and p12's wording use it; the λ-axis chart draws it; `parse_compare.py` uses it; and `issue48_sweep_results.csv` gets two appended columns, `travelcost_lower_bound_at_n_open` and `gap_pct_vs_lower_bound` (the existing columns are unchanged). New sweeps also print it in the S1/S2 summary as `travel_lb`.
+- **The bound for an integer count — fixed.** `travel_relax` bounds the optimum at the fractional count `sum_y`, but the rounding opens p = `n_open` ≈ round(`sum_y`). Where p > `sum_y` it is not a valid bound: 303 of the 2,832 sweep rows have a *negative* gap against it. Most are tiny (median −0.013 %; SE3 LINEAR S1: −0.065 %), but in a small area the extra location is worth a lot: Luxembourg LOGISTIC w=0.2 opens 12 locations against `sum_y` = 11.6 and comes out 3.7 % below `travel_relax`. Weak duality on the priced count gives `opt_p ≥ travel_relax + λ·(sum_y − p)` for every integer p. Against that bound there are no negative gaps left, and the extremes hardly move (table above). It is now computed from the λ, `sum_y` and `n_open` columns every log already has, so no re-solve is needed. `build_deck_data.py` carries it as `lb`; the deck's "multi vs relax" cells and p12's wording use it; the λ-axis chart draws it; `parse_compare.py` uses it; and `issue48_sweep_results.csv` gets two appended columns, `travelcost_lower_bound_at_n_open` and `gap_pct_vs_lower_bound` (the existing columns are unchanged). New sweeps also print it in the S1/S2 summary as `travel_lb`.
 
 ### The tail of the frontier is not certified
 
-73 sweep rows have a gap above 5 %, up to 179 % (Belgium LINEAR w=0.5). They span 28 areas (plus the Italy sum), all at λ beyond S2, where the LP is highly fractional: more fractional facilities than open ones. By gap and fractionality (fractional / open):
+With the multistart alone (before the polish of next step 3), 84 sweep rows have a gap above 5 %, up to 179 % (Belgium LINEAR w=0.5). They span 30 areas (plus the Italy sum). All lie beyond S2, where the LP is highly fractional: 70 of the 84 have more fractional facilities than open ones. By gap and fractionality (fractional / open):
 
 | fractional / open | LINEAR median / max gap | LOGISTIC median / max gap |
 |---|---|---|
 | 0 (integral LP) | 0 / 0 | 0 / 0 |
 | < 0.1 | 0.01 % / 0.7 % | 0.005 % / 0.2 % |
 | 0.1 – 0.5 | 0.05 % / 19 % | 0.03 % / 3.3 % |
-| 0.5 – 1 | 2.1 % / 45 % | 1.6 % / 13 % |
-| 1 – 2 | 7.2 % / 83 % | 5.3 % / 41 % |
-| ≥ 2 | 40 % / 179 % | 22 % / 34 % |
+| 0.5 – 1 | 2.7 % / 45 % | 1.6 % / 13 % |
+| 1 – 2 | 9.1 % / 83 % | 4.7 % / 41 % |
+| ≥ 2 | 64 % / 179 % | 18 % / 37 % |
 
 These rows are exported with `on_pareto_frontier=True`.
 
@@ -71,7 +71,7 @@ What this shows:
 2. **The large tail gaps are mainly a rounding failure, and a cheap one to fix.** On FR1 the unrestricted swap takes 132 % → 2.3 % (91 swaps) and 148 % → 11.8 % (72 swaps), and almost all the stranding disappears. Within 900 s the MIP finds nothing better than the swap solution, and its bound proves that solution is within 2.0 % (w=1) and 11.3 % (w=2) of the optimum. Mechanism: when the LP spreads y thinly over many candidates, the fractional-support neighbourhood with fixed y≈1 locations cannot move a facility to the clients the rounding left without one, and each of those costs BIG.
 3. **The LP itself is fairly tight.** Where the MIP proved optimality, the optimum is at most 2.7 % above the LP at the same count (Luxembourg). On FR1 the MIP bounds sit within 0.5 % of the LP. Whether FR1 w=2's remaining ≤ 11.3 % is the swap's local optimum or a weak LP is still open.
 4. **Far out, the choice-set cutoff shapes even the optimum.** At Luxembourg LOGISTIC w=0.2 (12 locations) the optimal set still leaves 7.4 % of residents outside their 5-existing radius at BIG. There the frontier reflects the OD cutoff more than travel.
-5. **The rounding depends on the LP vertex.** FR1 LINEAR w=1 solved cold here gives a multistart 132 % above the bound. In the sweep, warm-started along the grid, the same λ gave 22 %. The LP is degenerate, and the multistart inherits whichever optimal vertex the solver returns. The unrestricted swap removes that sensitivity.
+5. **Cold or warm start makes no difference here.** FR1 LINEAR w=1 solved cold gives a multistart 132 % above the bound, and the sweep, warm-started along the grid, gives the same 132.3 % (148.4 % at w=2, as cold). The July sweep's 22 % at that λ looked like a dependence on the LP vertex, but it came from that sweep's old stranding price, 41.95 instead of 120 (next step 3).
 
 Belgium (179 %) has the same signature (served part below the LP bound, 6.85 % stranded) but was not re-solved here: its LP alone takes about 5,000 s at that λ.
 
@@ -83,15 +83,15 @@ Belgium (179 %) has the same signature (served part below the LP bound, 6.85 % s
 
    | | LINEAR | LOGISTIC |
    |---|---|---|
-   | eligible rows (gap ≥ 1 %) | 54 | 70 |
-   | polished / unchanged / stale | 43 / 1 / 10 | 57 / 2 / 11 |
-   | gap of polished rows, before (max / median) | 179 % / 11.8 % | 41 % / 7.7 % |
-   | gap of polished rows, after (max / median) | 7.5 % / 1.2 % | 3.5 % / 0.7 % |
-   | compute time (max per row) | 61 min (305 s) | 110 min (421 s) |
+   | eligible rows (gap ≥ 1 %) | 56 | 80 |
+   | polished / unchanged / stale | 55 / 1 / 0 | 78 / 2 / 0 |
+   | gap of polished rows, before (max / median) | 179 % / 11.8 % | 41 % / 8.3 % |
+   | gap of polished rows, after (max / median) | 18.3 % / 1.3 % | 6.8 % / 1.0 % |
+   | compute time (max per row) | 69 min (305 s) | 134 min (421 s) |
 
-   Examples: Belgium LINEAR w=0.5 179 % → 5.0 % (stranded cells 2,783 → 157); ITF LINEAR w=2 122 % → 5.6 %; ITC LINEAR w=0.5 83 % → 1.1 %; Netherlands LINEAR w=1.5 69 % → 1.1 %; ITF LOGISTIC w=0.02 41 % → 1.7 %. Across all area rows, gaps above 5 % fall from 73 to 16 and above 1 % from 131 to 76.
+   Examples: Belgium LINEAR w=0.5 179 % → 5.0 % (stranded cells 2,783 → 157); FR1 LINEAR w=1 132 % → 2.3 % (827 → 52); ITF LINEAR w=2 122 % → 5.6 %; ITC LINEAR w=0.5 83 % → 1.1 %; Netherlands LINEAR w=1.5 69 % → 1.1 %; ITF LOGISTIC w=0.02 41 % → 1.7 %; Czechia LOGISTIC w=0.02 27 % → 0.9 %. Across all area rows, gaps above 5 % fall from 84 to 10 and above 1 % from 201 to 76.
 
-   No per-area or per-country S1/S2 changes (their gaps are < 1 %, and no polished row reaches the baseline travel). The AGGREGATE does change, because at a common λ part of its areas sit deep in their tail. LINEAR: S2 35,816 → 35,478 locations, cross-λ €14,034 → €14,122. LOGISTIC: S2 33,421 → 32,816, cross-λ €154.9 → €156.8.
+   The polish changes no per-area or per-country S1/S2 (their gaps are < 1 %, and no polished row reaches the baseline travel). The AGGREGATE does change, because at a common λ part of its areas sit deep in their tail. LINEAR: S2 35,821 → 35,481 locations, cross-λ €14,034 → €14,122. LOGISTIC: S2 33,438 → 32,838, cross-λ €154.9 → €156.7.
 
-   Of the 16 rows still above 5 %, 10 are **stale**: their stored set no longer reproduces the logged travel. In LINEAR this is FR1, FRB, PL7 and PL9, whose July sweep logs priced stranding at BIG = 42–50 (the region's own t_max) instead of 120. Their frontier rows therefore mix two stranding prices with their September S1/S2. In LOGISTIC it is FR1, FRB, PL7, PL9 and Czechia, also July logs, cause not yet established. Plus one overwritten Luxembourg folder. These areas need a re-sweep (separate task). The other 6 (Estonia, FRL and ITF at the far end) stay at 5.6–7.5 % after polishing, where the choice-set cutoff strands even good solutions.
+   The first pass found 21 **stale** rows, whose stored set no longer reproduced the logged travel. The cause is the same for both cost functions. The July sweeps of FR1, FRB, PL7 and PL9 (both functions) and of Czechia (LOGISTIC) ran on a working copy that priced stranded clients at c(t_max of the area's OD), in the LP objective as well as in the rounding. For LINEAR that is 42–50 instead of 120. For LOGISTIC it is 0.84–0.98 instead of 1.0, although those logs' baselines already printed 1.0. Every stored set reproduces its logged travel at the old price and none at today's; the OD is unchanged since July. A Luxembourg LINEAR folder had also been overwritten by an unlogged run. These areas are re-swept on the current code (commit 407f6aa). The tail points that hit the 1-hour LP limit were continued with 4 hours per solve; FRB LINEAR w=2, PL7/PL9 LINEAR w=2 and 5, PL9 LOGISTIC w=0.02/0.05 and Czechia LOGISTIC w=0.05 still did not solve. After the re-sweep, S1 and S2 move by at most 4 locations; France's S1 and S2 are unchanged except LOGISTIC S2 (10,026 → 10,028); Poland LINEAR S2 is 5,138 → 5,140 and its cross-λ €12,790 → €12,810. The 10 rows still above 5 % after polishing are all at the far end: FR1 (LINEAR w=2 and 5, LOGISTIC w=0.05 and 0.1), FRB LINEAR w=5, FRL and ITF LINEAR w=2 and 5, and Estonia LINEAR w=5, at 5.6–18.3 %. There the choice-set cutoff strands even good solutions.
 4. Wider choice set (5 → 20 existing): not yet run. It needs a temporary change to `max_nr_facilities_per_client` (or making it env-overridable, as `STUDY_AREA` is). Point 4 above says it matters at the far end of the frontier, but not for S1/S2/cross-λ.
