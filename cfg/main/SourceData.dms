@@ -96,8 +96,6 @@ container SourceData: Using = "Units;Classifications;geography"
 		}
 		
 		unit<uint32> Settlements_v5 := union_unit(Settlements_v5_in, Settlements_v4_CH_NO)
-		, StorageType = "gdal.vect"
-		, StorageReadOnly = "True"
 		, DialogData = "Geometry"
 		, DialogType = "map"
 		, Descr = "Settlement boundaries derived from GeoSTAT 21 grid v2, by Eurostat, early 2025; with CH and NO settlements derived from earlier provisional boundaries." 
@@ -108,6 +106,18 @@ container SourceData: Using = "Units;Classifications;geography"
 			attribute<string>         CNTR_CODE       := union_data(., Settlements_v5_in/COUNTRY_C, Settlements_v4_CH_NO/CNTR_CODE);
 			attribute<int64>          UNIQUE_ID       := union_data(., Settlements_v5_in/UNIQUE_ID, 80000000[int64] +  Settlements_v4_CH_NO/OBJECTID);
 			attribute<string>         Name            := string(degurba) + '_' + string(UNIQUE_ID);
+			
+			unit<uint32> export_v5:= Settlements_v5
+			, StorageName = "%NetworkModelDataDir%/Population/Settlements_v5_geostat_2021_v2/Settlements_v5_geostat_2021_v2_additional_CHNO_v4.shp"
+			, StorageType = "gdalwrite.vect"
+			{
+				attribute<BaseProjection> Geometry (poly) := Settlements_v5/geometry;
+				attribute<float64>        POPL            := Settlements_v5/popl;
+				attribute<uint32>         DEGURBA         := Settlements_v5/Degurba;
+				attribute<string>         CNTR_CODE       := Settlements_v5/CNTR_CODE;
+				attribute<int64>          UNIQUE_ID       := Settlements_v5/Unique_id;
+				attribute<string>         Name            := string(degurba) + '_' + string(UNIQUE_ID);		
+			}
 		}
 		
 		#include<POIs.dms>

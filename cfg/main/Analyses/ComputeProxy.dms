@@ -11,7 +11,7 @@ container ComputeProxy: Using = "Units;Geography;SourceData;"
 	
 	unit<uint32> od_points:= NetworkSetup/Base_Analysis/NetwerkSpec/DestDomain {
 		attribute<FinalNodeSet> DestNode_rel:= FinalNodeSet/DestNode_rel;
-		attribute<Geometries/Base_grid_1km> grid_rel:= grid_domain_rel;
+		attribute<Base_grid_1km> grid_rel:= grid_domain_rel;
 	}
 	unit<uint32> countries:= /SourceData/RegionalUnits/Country/subset;
 	container country_ODs:= for_each_ne(countries/CNTR_ID, 'doCountrySel('+string(id(countries))+')');
@@ -23,7 +23,7 @@ container ComputeProxy: Using = "Units;Geography;SourceData;"
 			attribute<FinalNodeSet> DestNode_rel:= od_points/DestNode_rel[org_rel];
 			attribute<BaseProjection> Geometry:= od_points/Geometry[org_rel];
 			attribute<uint32>		Population:= od_points/Population[org_rel];
-			attribute<Geometries/Base_grid_1km> grid_rel:= od_points/grid_rel[org_rel];
+			attribute<Base_grid_1km> grid_rel:= od_points/grid_rel[org_rel];
 		}
 	}
 	
@@ -36,7 +36,7 @@ container ComputeProxy: Using = "Units;Geography;SourceData;"
 		
 		
 		unit<uint64> Matrix :=
-			dijkstra_m64('bidirectional(link_flag);startPoint(Node_rel);endPoint(Node_rel);cut(OrgZone_max_imp);alternative(link_imp):alt_imp;od:OrgZone_rel,DstZone_rel,impedance'
+			impedance_matrix_od64('bidirectional(link_flag);startPoint(Node_rel);endPoint(Node_rel);cut(OrgZone_max_imp);alternative(link_imp):alt_imp;od:OrgZone_rel,DstZone_rel,impedance'
 				, FinalLinkSet/impedance
 				, FinalLinkSet/F1
 				, FinalLinkSet/F2
@@ -250,11 +250,11 @@ Template Calc_perDecayFunction_T_OV
 		}
 		container lines_to_grid:= lines_grid_constructor(25d, Roads, Roads/geometry);
 	}
-	unit<ipoint> exportgrid:= /Geometries/Base_grid_1km {
+	unit<ipoint> exportgrid:= /Geography/Base_grid_1km {
 		attribute<inOD_points> org_rel:= invert(inOD_points/grid_rel);
-		attribute<float32> D_i:= makedefined(Exports/D_i[org_rel], 0f), storagename = "= filepath+'/pot_ai.tif'";
-		attribute<float32> avnetdi:= makedefined(Exports/avnetdi[org_rel], 0f), storagename = "= filepath+'/av_di.tif'";
-		attribute<float32> flow:= flows_to_grid/lines_to_grid/flow[float32], storagename = "= filepath+'/flow.tif'";
+		attribute<float32> D_i:= makedefined(Exports/D_i[org_rel], 0f), storagename = "= filepath+'/pot_ai.tif'", storagetype = "gdalwrite.grid";
+		attribute<float32> avnetdi:= makedefined(Exports/avnetdi[org_rel], 0f), storagename = "= filepath+'/av_di.tif'", storagetype = "gdalwrite.grid";
+		attribute<float32> flow:= flows_to_grid/lines_to_grid/flow[float32], storagename = "= filepath+'/flow.tif'", storagetype = "gdalwrite.grid";
 		
 		container by_category:= for_each_nedva(flows_to_grid/lines_to_grid/catg/name, 
 			'flows_to_grid/lines_to_grid/per_category/'+flows_to_grid/lines_to_grid/catg/name+'[float32]', exportgrid, float32, filepath+'/flow_'+flows_to_grid/lines_to_grid/catg/name+'.tif');

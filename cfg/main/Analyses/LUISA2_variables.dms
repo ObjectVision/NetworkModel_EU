@@ -42,6 +42,7 @@ container LUISA2_variables: Using = "Geography;SourceData;" {
 		attribute<LambertEA> 	Geometry:= NetworkSetup/Base_Analysis/NetwerkSpec/OrgDomain/Geometry; 
 		attribute<NodeSet> 		Node_rel:= NodeSet/OrgNode_rel; 
 		attribute<Countries> 	Analysis_Countries_rel:= invert(Countries/Country_rel)[Country_rel];
+		attribute<Grid> 		grid_rel:= Geometry[Grid];
 	}
 	unit<uint32> Destinations:= /NetworkSetup/Base_Analysis/NetwerkSpec/DestDomain 
 	{
@@ -52,7 +53,12 @@ container LUISA2_variables: Using = "Geography;SourceData;" {
 	
 	unit<uint8> Countries:= /SourceData/RegionalUnits/Continental_EU; //CNTR_ID;
 	
-	container Run_per_country:= for_each_ne(Countries/country_id, 'Results_By_MS('+string(id(Countries))+'[Countries])');
+	container Run_per_country:= for_each_ne(Countries/country_id, 'Results_By_MS('+string(id(Countries))+'[Countries])') {
+		unit<ipoint> Totals_Grid:= Grid {
+			attribute<float32> read_country_Ais:= ='add('+asitemlist(Countries/country_id <> 'IS' ? Countries/country_id+'/export_grid/read_Ai' : '')+')';
+			attribute<float32> store_Ai:= read_country_Ais, storagename = "%localdataprojdir%/luisa_2_variables/ai/_all_country_AI_values.tif", storagetype = "gdalwrite.grid";
+		}
+	}
 	
 	Template Results_By_MS {
 		parameter<Countries> inCountry;
@@ -60,7 +66,7 @@ container LUISA2_variables: Using = "Geography;SourceData;" {
 		unit<uint32> Origins_sel:= select_with_attr_by_cond(Origins, Origins/Analysis_Countries_rel = inCountry);
 		unit<uint32> Destinations_sel:= select_with_attr_by_cond(Destinations, Destinations/Analysis_Countries_rel = inCountry);
 		
-		unit<uint64> Matrix:= dijkstra_m64('bidirectional(link_flag);startPoint(Node_rel);endPoint(Node_rel);cut(OrgZone_max_imp);od:OrgZone_rel,DstZone_rel,impedance'
+		unit<uint64> Matrix:= impedance_matrix_od64('bidirectional(link_flag);startPoint(Node_rel);endPoint(Node_rel);cut(OrgZone_max_imp);od:OrgZone_rel,DstZone_rel,impedance'
 			, Network/impedance
 			, Network/F1
 			, Network/F2
@@ -77,12 +83,18 @@ container LUISA2_variables: Using = "Geography;SourceData;" {
 			attribute<bool>         	self     := point_isNearBy(Origins_sel/Geometry[i], Destinations_sel/Geometry[j], 1.0d); //Is OD-pair pair of itself
 			attribute<uint32>      	 	Pj       := Destinations_sel/pop[j]; //Population in destination
 			attribute<min_f>        	Mij      := self ? convert(Self_Distance / ModelParameters/Advanced/CarDefaultSpeed_low, min_f) : Minutes;
-			attribute<min_f>			Fij		 := = /Analyses/ComputeProxy/distdecay_functions/eval[0];
+			attribute<float64>			Fij		 := = /Analyses/ComputeProxy/distdecay_functions/eval[0];
 		}
 		
 		attribute<float32> Ai (Origins_sel):= sum(Matrix/Pj[float32] * Matrix/Fij[float32], Matrix/i);
 		attribute<uint64> ni (Origins_sel):= pcount(Matrix/i);
 		attribute<uint64> nj (Destinations_sel):= pcount(Matrix/j);
+		
+		unit<ipoint> export_grid:= Grid {
+			attribute<Origins_sel> grid_rel:= invert(Origins_sel/grid_rel);
+			attribute<float32> store_Ai:= makedefined(Ai[grid_rel], 0f), storagename = "= '%localdataprojdir%/luisa_2_variables/ai/'+Countries/country_id[inCountry]+'.tif'", storagetype = "gdalwrite.grid";
+			attribute<float32> read_Ai: storagename = "= '%localdataprojdir%/luisa_2_variables/ai/'+Countries/country_id[inCountry]+'.tif'", storagetype = "gdal.grid";
+		}
 		
 		unit<uint32> export_ai:= Origins_sel, StorageName = "= '%localdataprojdir%/luisa_2_variables/ai/'+Countries/country_id[inCountry]+'.dbf'" {
 			attribute<float32> acc_i:= Ai;
