@@ -119,7 +119,32 @@ container SourceData: Using = "Units;Classifications;geography"
 				attribute<string>         Name            := string(degurba) + '_' + string(UNIQUE_ID);		
 			}
 		}
-		
+		unit<uint32> GISCO_grid: storagename = "%NetworkModelDataDir%//Locations/ESTAT_Census_2021_V3.gpkg", StorageReadOnly = "true", storagetype = "gdal.vect", dialogdata = "BaseProjection" 
+		{
+			attribute<BaseProjection> Geometry (poly);
+			attribute<BaseProjection> centroid:= centroid_or_mid(Geometry);
+			attribute<Geography/Base_grid_1km> base_grid_rel:= centroid[Geography/Base_grid_1km];
+			
+			container check_in_country:= for_each_nedv(RegionalUnits/EUplus/Label, 'strcount(CNTR_ID, '+quote(RegionalUnits/EUplus/Label)+')', GISCO_grid, uint32);
+			
+			attribute<uint32> number_countries:= ='add('+asitemlist('check_in_country/'+RegionalUnits/EUplus/Label)+')';
+			attribute<RegionalUnits/EUplus> country:= number_countries = 1 ? rlookup(CNTR_ID, RegionalUnits/EUplus/Label) : border_grids/main_area[border_grid_rel];
+			attribute<border_grids> border_grid_rel:= invert(border_grids/org_rel);
+			
+			unit<uint32> border_grids:= select_with_org_rel(number_countries > 1) {
+				attribute<BaseProjection> geometry (polygon):= org_rel -> Geometry;
+				attribute<RegionalUnits/EUplus> main_area:= modus(border_sample_points/sample_rel, border_sample_points/grid_rel);
+			}
+			unit<uint32> border_sample_points:= range(uint32, 0, #border_grids*100) {
+				attribute<border_grids> grid_rel:= (id(.) / 100)[border_grids];
+				attribute<BaseProjection> xy_bottomleft:= lower_bound(border_grids/Geometry)[grid_rel];
+				//attribute<float64> xmodifier:= cumulate(const(100d, ., float64), grid_rel);
+				attribute<float64> xmodifier:= 100d*((id(.) - grid_rel*100) / 10)[float64];
+				attribute<float64> ymodifier:= mod(id(.), 10)[float64] * 100d;
+				attribute<BaseProjection> Geometry:= point_xy(pointcol(xy_bottomleft)+xmodifier, pointrow(xy_bottomleft)+ymodifier, BaseProjection);
+				attribute<RegionalUnits/EUplus> sample_rel:= point_in_polygon(Geometry, RegionalUnits/EUplus/Geometry);
+			}
+		}
 		#include<POIs.dms>
 	}
 }

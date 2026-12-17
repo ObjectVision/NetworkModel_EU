@@ -424,16 +424,30 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 						attribute<uint32>		   neighbours			  := pcount(spc_conn_matrix/first_rel) + pcount(spc_conn_matrix/second_rel);
 						attribute<bool>            only_fua_neighbours    := all(spc_conn_matrix/cfua, spc_conn_matrix/first_rel) && all(spc_conn_matrix/cfua, spc_conn_matrix/second_rel);
 						attribute<bool>            no_neighbours          := neighbours < 1;
-						attribute<bool>            only_prior_neighbours  := all(spc_conn_matrix/prior_rel, spc_conn_matrix/first_rel) && all(spc_conn_matrix/prior_rel, spc_conn_matrix/second_rel);
+						//attribute<bool>            only_prior_neighbours  := all(spc_conn_matrix/prior_rel, spc_conn_matrix/first_rel) && all(spc_conn_matrix/prior_rel, spc_conn_matrix/second_rel);
+						attribute<bool>            only_prior_neighbours  := all(spc_conn_matrix/prior_rel, spc_conn_matrix/first_rel) && all(spc_conn_matrix/prior_rel, spc_conn_matrix/second_rel)
+                                                  || any(!doesnot_contain_centre[spc_conn_matrix/first_rel],  spc_conn_matrix/second_rel);
+						// NEW: only touches parts of its own former catchment, none of which has a centre
+						attribute<bool>            isolated_prior         := only_prior_neighbours && !no_neighbours && !nb_has_centre;
+
+						// NEW: does any neighbour contain a centre?
+						attribute<bool>            nb_has_centre          := any(!doesnot_contain_centre[spc_conn_matrix/second_rel], spc_conn_matrix/first_rel);
+						
 						attribute<bool>            small_absolute_size    := Abs_Size_filter && sqkm <= 25f;
 						attribute<bool>            small_relative_size    := relsize < 0.1f;
 						attribute<bool>            doesnot_contain_centre := pcount(point_in_polygon(Country_Settlements/Geometry, Geometry)) < 1;
 						
+
 						attribute<bool>            drop                   := no_pop && (!Abs_Size_filter || small_absolute_size) && (only_fua_neighbours || no_neighbours);
-						attribute<bool>            join                   := (small_absolute_size || small_relative_size || doesnot_contain_centre) && !no_neighbours && !only_fua_neighbours;
-						attribute<bool>            exclave                := Identify_exclaves && !fua && !drop && doesnot_contain_centre && (only_fua_neighbours || no_neighbours || currValue/proto_catchments/exclave[polygon_rel]);
+						// CHANGED: added && !isolated_prior
+						attribute<bool>            join                   := (small_absolute_size || small_relative_size || doesnot_contain_centre)
+                                                     && !no_neighbours && !only_fua_neighbours && !isolated_prior;
+
+						// CHANGED: added isolated_prior to the exclave triggers
+						attribute<bool>            exclave                := Identify_exclaves && !fua && !drop && doesnot_contain_centre
+																			 && (only_fua_neighbours || no_neighbours || isolated_prior || currValue/proto_catchments/exclave[polygon_rel]);
+
 						attribute<bool>		 	   was_part_of_bigger	  := currValue/proto_catchments/sqkm[polygon_rel] > sqkm;
-						
 						attribute<.>			   closest_main			  := exclaves/closest_proto_catchment[invert(exclaves/org_rel)];
 						
 						attribute<spc_conn_matrix> fbest                  := max_index(spc_conn_matrix/score,spc_conn_matrix/first_rel);
