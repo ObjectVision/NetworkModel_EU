@@ -10,11 +10,11 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 	
 	container get_catchments_m15_a:= Prepare_Catchments_T(Establish_Settlement_Hierarchies/Hierarchies_ReadOnly
 			, NetworkSetup/Base_Analysis/NetwerkSpec/OrgDomain, EUplus, EUplus_sep_units
-			, NetworkRef, 'L_15m_a', 0f, TRUE
+			, NetworkRef, 'L_15m_a', 0f, TRUE, 'EUplus_rel'
 		);
 	container get_catchments_m15_a_nofua_exclusion:= Prepare_Catchments_T(Establish_Settlement_Hierarchies/Hierarchies_ReadOnly
 			, NetworkSetup/Base_Analysis/NetwerkSpec/OrgDomain, EUplus, EUplus_sep_units
-			, NetworkRef, 'L_15m_a', 0f, FALSE
+			, NetworkRef, 'L_15m_a', 0f, FALSE, 'EUplus_rel'
 		);
 	container get_catchments_m10_d:= Prepare_Catchments_T(Establish_Settlement_Hierarchies/Hierarchies_ReadOnly
 			, NetworkSetup/Base_Analysis/NetwerkSpec/OrgDomain, Countries, country_sep_units
@@ -34,11 +34,11 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 		);
 	container get_catchments_m15_a_benelux:= Prepare_Catchments_T(Establish_Settlement_Hierarchies_Benelux/Hierarchies_ReadOnly
 			, NetworkSetup/Base_Analysis/NetwerkSpec/OrgDomain, Benelux, Benelux_sep_units
-			, NetworkRef, 'L_15m_a', 0f, TRUE
+			, NetworkRef, 'L_15m_a', 0f, TRUE, 'Benelux_rel'
 		);	
 	container get_catchments_m15_a_baltics:= Prepare_Catchments_T(Establish_Settlement_Hierarchies_Baltics/Hierarchies_ReadOnly
 			, NetworkSetup/Base_Analysis/NetwerkSpec/OrgDomain, Baltics, Baltics_sep_units
-			, NetworkRef, 'L_15m_a', 0f, TRUE
+			, NetworkRef, 'L_15m_a', 0f, TRUE, 'Baltics_rel'
 		);		
 	
 	Template Prepare_Catchments_T 
@@ -51,28 +51,39 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 		parameter<string>     threshold_sel_string;
 		parameter<float32>    minPop:= 0f;
 		parameter<bool>       FUA_exclusion:= False;
+		parameter<string>     group_rel:= '', descr = "parameter that governs the spatial selection of grid cells in a run. Options: '' = per country; otherwise 'EUplus_rel', 'Benelux_rel', 'Baltics_rel'" ;
+
+		unit<uint32> CountryList := /Analyses/Settlement_Hierarchies/Countries;
+		parameter<string> country_rel_expr := group_rel = '' ? 'Countries_code_rel' : 'CountryList/'+group_rel+'[Countries_code_rel]';
 		
 		unit<uint32> FinalLinkSet := NetwerkSpec/FinalLinkSet;
 		unit<uint32> FinalNodeSet := NetwerkSpec/FinalNodeSet;
 	
 		unit<uint32> SelectedSettlements:= = 'select_with_org_rel(bool(inSettlements/'+threshold_sel_string+') && float32(inSettlements/Pop) >= minPop && (!FUA_exclusion || !inSettlements/inFUA))' 
 		{
-			attribute<inCountries> Country_rel:= point_in_polygon(inSettlements/point[org_rel], inCountries/Geometry);
-			attribute<BaseProjection> Geometry:= inSettlements/point[org_rel];
-			attribute<string>         Label   := inSettlements/Label[org_rel];
-			attribute<float32>        Pop     := float32(inSettlements/Pop[org_rel]);		
-			attribute<FinalNodeSet>   NodeId  := inSettlements/NodeId[org_rel];
+			attribute<BaseProjection> Geometry           := inSettlements/point[org_rel];
+			attribute<CountryList>    Countries_code_rel := rlookup(RegionalUnits/Country/subset/Label[/Geography/Base_grid_1km/Country_rel[Geometry[/Geography/Base_grid_1km]]], CountryList/ZoneId);
+			attribute<inCountries>    Country_rel        := = country_rel_expr;
+			attribute<string>         Label   			 := inSettlements/Label[org_rel];
+			attribute<float32>        Pop     			 := float32(inSettlements/Pop[org_rel]);		
+			attribute<FinalNodeSet>   NodeId  			 := inSettlements/NodeId[org_rel];
 		}
-		
-		
+		unit<uint32> sep_units_buffered := in_sep_units, descr = "Buffering of sep units to ensure that all grids with defined country_rel are correctly attributed to a sep unit"
+		{
+			attribute<BaseProjection> geometry (poly) := geos_buffer_multi_polygon(in_sep_units/geometry[BaseProjection], 1415d, 8b);
+		}
 		unit<uint32> Grids:= inGrids 
 		{
 			attribute<bool>          InFUA               := isdefined(point_in_polygon(inGrids/Geometry, RegionalUnits/FUA_2021/Geometry));
-			attribute<inCountries>   Country_rel         := point_in_polygon(inGrids/Geometry, inCountries/geometry);
-			attribute<in_sep_units>  Sepunit_rel         := point_in_polygon(inGrids/Geometry, in_sep_units/geometry[BaseProjection]);
+			attribute<CountryList>   Countries_code_rel  := rlookup(RegionalUnits/Country/subset/Label[inGrids/Country_rel], CountryList/ZoneId);
+			attribute<inCountries>   Country_rel         := = country_rel_expr;
+			attribute<in_sep_units>  Sepunit_pip         := point_in_polygon(inGrids/Geometry, in_sep_units/geometry[BaseProjection]);
+			attribute<in_sep_units>  Sepunit_buf         := point_in_polygon(inGrids/Geometry, sep_units_buffered/geometry);
+			attribute<in_sep_units>  Sepunit_rel         := IsDefined(Sepunit_pip) ? Sepunit_pip
+														  : (in_sep_units/polygon_rel[Sepunit_buf] = Country_rel ? Sepunit_buf : (0/0)[in_sep_units]);
 			attribute<bool>          restrict_in_country := !FUA_exclusion || isdefined(Country_rel);
 		}
-		
+
 		//attribute<BaseProjection>  inGrids_centroid_wgs    (inGrids) := inGrids/centroid;
 		//attribute<WebMercator>     inGrids_centroid_wm     (inGrids) := convert(inGrids_centroid_wgs, WebMercator);
 
@@ -425,13 +436,13 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 						attribute<bool>            only_fua_neighbours    := all(spc_conn_matrix/cfua, spc_conn_matrix/first_rel) && all(spc_conn_matrix/cfua, spc_conn_matrix/second_rel);
 						attribute<bool>            no_neighbours          := neighbours < 1;
 						//attribute<bool>            only_prior_neighbours  := all(spc_conn_matrix/prior_rel, spc_conn_matrix/first_rel) && all(spc_conn_matrix/prior_rel, spc_conn_matrix/second_rel);
-						attribute<bool>            only_prior_neighbours  := all(spc_conn_matrix/prior_rel, spc_conn_matrix/first_rel) && all(spc_conn_matrix/prior_rel, spc_conn_matrix/second_rel)
-                                                  || any(!doesnot_contain_centre[spc_conn_matrix/first_rel],  spc_conn_matrix/second_rel);
+						attribute<bool>            only_prior_neighbours  := all(spc_conn_matrix/prior_rel, spc_conn_matrix/first_rel) && all(spc_conn_matrix/prior_rel, spc_conn_matrix/second_rel);												  
 						// NEW: only touches parts of its own former catchment, none of which has a centre
 						attribute<bool>            isolated_prior         := only_prior_neighbours && !no_neighbours && !nb_has_centre;
 
 						// NEW: does any neighbour contain a centre?
-						attribute<bool>            nb_has_centre          := any(!doesnot_contain_centre[spc_conn_matrix/second_rel], spc_conn_matrix/first_rel);
+						attribute<bool> nb_has_centre         := any(!doesnot_contain_centre[spc_conn_matrix/second_rel], spc_conn_matrix/first_rel)
+                                      || any(!doesnot_contain_centre[spc_conn_matrix/first_rel],  spc_conn_matrix/second_rel);						  
 						
 						attribute<bool>            small_absolute_size    := Abs_Size_filter && sqkm <= 25f;
 						attribute<bool>            small_relative_size    := relsize < 0.1f;

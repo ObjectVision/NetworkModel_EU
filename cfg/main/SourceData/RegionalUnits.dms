@@ -195,16 +195,16 @@ container RegionalUnits : using = "geography"
 		attribute<string>    name;
 	}
 	
-	unit<uint32> Country_Split_store := geos_split_union_polygon(Country/geometry, id(Country)), storagename = "%NetworkModelDataDir%/Regions/Country_split.fss"
+	unit<uint32> Country_Split_store := geos_split_union_polygon(Country/subset/geometry, id(Country/subset)), storagename = "%NetworkModelDataDir%/Regions/Country_split.fss"
 	{
 		attribute<LambertEA> geometry_lea (poly) := geometry[LambertEA];
 		attribute<LambertEA> centroid            := centroid_or_mid(geometry_lea);
-		attribute<bool>      IsEU                := Country/IsEU[part_rel];
-		attribute<bool>      IsEFTA              := Country/IsEFTA[part_rel];
-		attribute<bool>      IsTerritory         := Country/IsTerritory[part_rel];
-		attribute<bool>      IsWithinStudyArea   := IsDefined(point_in_polygon(centroid, Geometries/selection_polygon/geometry));
-		attribute<string> 	 CNTR_ID			 := Country/CNTR_ID[part_rel];
-		attribute<string>    name                := Country/name_engl[part_rel];
+		attribute<bool>      IsEU                := Country/subset/IsEU[part_rel];
+		attribute<bool>      IsEFTA              := Country/subset/IsEFTA[part_rel];
+		attribute<bool>      IsTerritory         := Country/subset/IsTerritory[part_rel];
+		//attribute<bool>      IsWithinStudyArea   := IsDefined(point_in_polygon(centroid, Geometries/selection_polygon/geometry));
+		attribute<string> 	 CNTR_ID			 := Country/subset/CNTR_ID[part_rel];
+		attribute<string>    name                := Country/subset/name_engl[part_rel];
 	}
 
 	unit<uint32> EUplus         := select_with_attr_by_cond(Country, (Country/IsEU || Country/IsEFTA) && !Country/IsTerritory);

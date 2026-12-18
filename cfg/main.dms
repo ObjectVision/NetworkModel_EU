@@ -2,13 +2,14 @@ container NetworkModel_EU
 { 
 	container MakeUnlinkedData
 	{
-		parameter<string> Step_0_Countries_split			   := 'Ready', ExplicitSuppliers = "SourceData/RegionalUnits/Country_split_store ";
-		parameter<string> Step_1_Junctions_fss                 := 'Ready', ExplicitSuppliers = "SourceData/Infrastructure/TomTom/Generates/Junctions_fss ";
-		parameter<string> Step_2_Streets_fss                   := 'Ready', ExplicitSuppliers = "SourceData/Infrastructure/TomTom/Generates/Streets_fss";
-		parameter<string> Step_3_Streets_fss_selection         := 'Ready', ExplicitSuppliers = "SourceData/Infrastructure/TomTom/Generates/Streets_fss_selection";
+		parameter<string> Step_0_Country_definition_grid 	   := 'Ready', ExplicitSuppliers = "Geography/Base_grid_1km/country_definitions/store_country_definition";
+		parameter<string> Step_1_Countries_split			   := 'Ready', ExplicitSuppliers = "SourceData/RegionalUnits/Country_split_store ";
+		parameter<string> Step_2_Junctions_fss                 := 'Ready', ExplicitSuppliers = "SourceData/Infrastructure/TomTom/Generates/Junctions_fss ";
+		parameter<string> Step_3_Streets_fss                   := 'Ready', ExplicitSuppliers = "SourceData/Infrastructure/TomTom/Generates/Streets_fss";
+		parameter<string> Step_4_Streets_fss_selection         := 'Ready', ExplicitSuppliers = "SourceData/Infrastructure/TomTom/Generates/Streets_fss_selection";
 		
-		parameter<string> Step_4_Create_InitialLinkSet         := 'Ready', ExplicitSuppliers = "/NetworkSetup/Base_Analysis/NetwerkSpec/CreateInitialWorkingNetwork/LinkSet_Write";
-		parameter<string> Step_5_Create_FinalNode_and_LinkSet  := 'Ready', ExplicitSuppliers = "/NetworkSetup/Base_Analysis/NetwerkSpec/CreateMoreEfficientNetwork/FinalNodeSet_Write;/NetworkSetup/Base_Analysis/NetwerkSpec/CreateMoreEfficientNetwork/FinalLinkSet_Write";
+		parameter<string> Step_5_Create_InitialLinkSet         := 'Ready', ExplicitSuppliers = "/NetworkSetup/Base_Analysis/NetwerkSpec/CreateInitialWorkingNetwork/LinkSet_Write";
+		parameter<string> Step_6_Create_FinalNode_and_LinkSet  := 'Ready', ExplicitSuppliers = "/NetworkSetup/Base_Analysis/NetwerkSpec/CreateMoreEfficientNetwork/FinalNodeSet_Write;/NetworkSetup/Base_Analysis/NetwerkSpec/CreateMoreEfficientNetwork/FinalLinkSet_Write";
 	}
 	
 	#include<ModelParameters.dms>
