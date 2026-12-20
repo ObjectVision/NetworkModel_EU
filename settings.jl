@@ -2,7 +2,10 @@ using Arrow, JuMP, HiGHS, Random
 
 const LOCAL_DATA_DIR       = "C:\\LocalData"
 const PROJ_NAME            = "networkmodel_eu"
-const LOCAL_DATA_PROJ_DIR  = joinpath(LOCAL_DATA_DIR, PROJ_NAME)
+# NM_LOCALDATA_PROJ_DIR points a run at another data folder. remote\run_sweep_jobs.ps1 sets it
+# on a worker machine, so a sweep there never reads or overwrites a networkmodel_eu folder
+# that already exists on that machine.
+const LOCAL_DATA_PROJ_DIR  = get(ENV, "NM_LOCALDATA_PROJ_DIR", joinpath(LOCAL_DATA_DIR, PROJ_NAME))
 const ANALYSIS             = get(ENV, "ANALYSIS", "ExistingPharmacies")  # ExistingPharmacies | NewPharmacies | ExistingSchools | NewSchools
 const ANALYSIS_DIR         = joinpath(LOCAL_DATA_PROJ_DIR, ANALYSIS)
 
