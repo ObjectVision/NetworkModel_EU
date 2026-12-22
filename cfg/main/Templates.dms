@@ -451,7 +451,7 @@ container Templates: Using = "Units;Classifications;geography;Classifications/To
 
 					//Forward relations
 					attribute<JunctionFreeSection>             JunctionFreeSection_rel        := ConnectedParts/JunctionFreeSection_rel[ConnectedParts_rel];
-					attribute<ConnectedParts>                  ConnectedParts_rel             := ConnectedParts/PartNr;
+					attribute<ConnectedParts>                  ConnectedParts_rel             := ConnectedParts/part_rel;
 					
 					attribute<bool>                            IsOrgDest_location             := OD_node;
 					attribute<uint32>                          NrConnectedLinks_in_LinkSet_cleanedforJFS := pcount(LinkSet_cleanedforJFS/F1) + pcount(LinkSet_cleanedforJFS/F2);
@@ -479,7 +479,7 @@ container Templates: Using = "Units;Classifications;geography;Classifications/To
 				
 				unit<uint32> ConnectedParts := connected_parts(LinksInsideJunctionFreeSection/F1, LinksInsideJunctionFreeSection/F2)
 				{
-					attribute<NodeSet>                         FirstNode_rel                   := invert(PartNr);
+					attribute<NodeSet>                         FirstNode_rel                   := invert(part_rel);
 					attribute<bool>                            IsJunctionFreeSection           := NodeSet/WillBeDeleted[FirstNode_rel];
 					attribute<JunctionFreeSection>             JunctionFreeSection_rel         := recollect_by_cond(ConnectedParts/IsJunctionFreeSection, ID(JunctionFreeSection));
 				}
@@ -721,17 +721,17 @@ container Templates: Using = "Units;Classifications;geography;Classifications/To
 		{
 			unit<uint32> Networks := connected_parts(inF1, inF2) // Verzameling van alle netwerken, inclusief de subnetwerken.
 			{
-				attribute<uint32>   Nr_Nodes                                    := pcount(PartNr);
+				attribute<uint32>   Nr_Nodes                                    := pcount(part_rel);
 				attribute<uint32>   Nr_Seldomains                               := pcount(Networks_per_seldomain/Network_rel);
 				parameter<Networks> Main                                        := max_index(Nr_Nodes); // uitgangspunt: het netwerk met de meeste nodes is het relevante netwerk
 				attribute<Networks> Main_in_seldomain               (seldomain) := Networks_per_seldomain/Network_rel[max_index(Networks_per_seldomain/Nr_nodes_in_network, Networks_per_seldomain/Seldomain_rel)]; // uitgangspunt: neem het grootste netwerk met minstens een punt binnen de grenzen van een unit.
 				attribute<bool>     SelCrit                                     := any(Networks_per_seldomain/Sel_crit, Networks_per_seldomain/Network_rel);
 				attribute<uint32>   Nr_Nodes_Main_in_seldomain      (seldomain) := Nr_Nodes[Main_in_seldomain];
-				attribute<bool>     IsConnected                (NodeSet_domain) := PartNr == Main;
-				attribute<bool>     IsConnected_seldomain      (NodeSet_domain) := IsDefined(rlookup(PartNr, Main_in_seldomain));
+				attribute<bool>     IsConnected                (NodeSet_domain) := part_rel == Main;
+				attribute<bool>     IsConnected_seldomain      (NodeSet_domain) := IsDefined(rlookup(part_rel, Main_in_seldomain));
 			}
 			
-			attribute<upoint>                 nps_comb       (NodeSet_domain) := point_xy(Networks/PartNr, seldomain_rel);
+			attribute<upoint>                 nps_comb       (NodeSet_domain) := point_xy(Networks/part_rel, seldomain_rel);
 			attribute<Networks_per_seldomain> nps_rel        (NodeSet_domain) := rlookup(nps_comb, Networks_per_seldomain/Values);
 			
 			unit<uint32> Networks_per_seldomain := unique(nps_comb) 
@@ -746,12 +746,12 @@ container Templates: Using = "Units;Classifications;geography;Classifications/To
 			}
 			attribute<bool>    IsVerbonden_single    (LinkSet_domain) := Networks/IsConnected[inF1] && Networks/IsConnected[inF2];
 			attribute<bool>    IsVerbonden_seldomain (LinkSet_domain) := Networks/IsConnected_seldomain[inF1] || Networks/IsConnected_seldomain[inF2];
-			//attribute<bool>    IsVerbonden           (LinkSet_domain) := Networks/SelCrit[Networks/PartNr[inF1]];
+			//attribute<bool>    IsVerbonden           (LinkSet_domain) := Networks/SelCrit[Networks/part_rel[inF1]];
 			
 			attribute<bool>	NodesConnected      		(NodeSet_domain) := Networks/IsConnected;
 			attribute<bool>	NodesConnected_seldomain    (NodeSet_domain) := Networks/IsConnected_seldomain;
 			
-			attribute<uint32>  NrParts               (LinkSet_domain) := Networks/Nr_Nodes[Networks/PartNr[inF1]];
+			attribute<uint32>  NrParts               (LinkSet_domain) := Networks/Nr_Nodes[Networks/part_rel[inF1]];
 			
 			unit<uint32> NodesNotConnected := select_with_org_rel(!Networks/IsConnected)
 			{
@@ -775,11 +775,11 @@ container Templates: Using = "Units;Classifications;geography;Classifications/To
 				attribute<Networks> Main_in_seldomain               (seldomain)     := Networks_per_seldomain/Network_rel[max_index(Networks_per_seldomain/Nr_nodes_in_network, Networks_per_seldomain/Seldomain_rel)]; 
 				attribute<bool>     SelCrit                                     := any(Networks_per_seldomain/Sel_crit, Networks_per_seldomain/Network_rel);
 					attribute<uint32>   Nr_Nodes_Main_in_seldomain      (seldomain) := Nr_Nodes[Main_in_seldomain];
-					attribute<bool>     IsConnected                (NodeSet_domain) := PartNr == Main;
-					attribute<bool>     IsConnected_seldomain      (NodeSet_domain) := IsDefined(rlookup(PartNr, Main_in_seldomain));
+					attribute<bool>     IsConnected                (NodeSet_domain) := part_rel == Main;
+					attribute<bool>     IsConnected_seldomain      (NodeSet_domain) := IsDefined(rlookup(part_rel, Main_in_seldomain));
 				}
 				
-				attribute<upoint>                 nps_comb       (NodeSet_domain) := point_xy(Networks/PartNr, seldomain_rel);
+				attribute<upoint>                 nps_comb       (NodeSet_domain) := point_xy(Networks/part_rel, seldomain_rel);
 				attribute<Networks_per_seldomain> nps_rel        (NodeSet_domain) := rlookup(nps_comb, Networks_per_seldomain/Values);
 				
 				unit<uint32> Networks_per_seldomain := unique(nps_comb) 
@@ -794,8 +794,8 @@ container Templates: Using = "Units;Classifications;geography;Classifications/To
 				}
 				attribute<bool>    IsConnected_single    (LinkSet_domain) := Networks/IsConnected[inF1] && Networks/IsConnected[inF2], Descr = "Criterion to only select the largest network";
 				attribute<bool>    IsConnected_seldomain (LinkSet_domain) := Networks/IsConnected_seldomain[inF1] && Networks/IsConnected_seldomain[inF2], Descr = "Criterion to select the largest network present in a seldomain";
-				//attribute<bool>    IsVerbonden           (LinkSet_domain) := Networks/SelCrit[Networks/PartNr[inF1]], unclear;
-				attribute<uint32>  NrParts               (LinkSet_domain) := Networks/Nr_Nodes[Networks/PartNr[inF1]];
+				//attribute<bool>    IsVerbonden           (LinkSet_domain) := Networks/SelCrit[Networks/part_rel[inF1]], unclear;
+				attribute<uint32>  NrParts               (LinkSet_domain) := Networks/Nr_Nodes[Networks/part_rel[inF1]];
 				
 				attribute<bool>	NodesConnected      		(NodeSet_domain) := Networks/IsConnected;
 				attribute<bool>	NodesConnected_seldomain    (NodeSet_domain) := Networks/IsConnected_seldomain;
