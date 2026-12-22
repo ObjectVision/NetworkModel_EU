@@ -2,9 +2,11 @@
 #                       [-LocalDataProjDir C:\LocalData\networkmodel_eu]
 # Runs on the machine that builds the OD tables with GeoDMS. Puts what a worker needs for a
 # lambda sweep into the transfer folder (layout in common.ps1):
-#   - code\: the sweep code and the pinned Julia environment at HEAD (git archive), with the
-#     commit in COMMIT.txt. Uncommitted changes to those files are refused, so every machine
-#     runs a commit that can be named.
+#   - code\: the sweep code and the pinned Julia environment at the last commit that changed
+#     them (git archive), with that commit in COMMIT.txt. A commit that changes only other
+#     files, such as the GeoDMS configuration, leaves code\ as it is, so the workers need no
+#     new reference and smoke test for it. Uncommitted changes to those files are refused, so
+#     every machine runs a commit that can be named.
 #   - inputs\<area>\: the existing and the new OD tables of each area in -Areas
 #     (<area>_od, _i and _j.arrow under ExistingPharmacies and NewPharmacies), with their sizes
 #     and SHA-256 in manifest.csv, so a worker can tell a complete file from one that is
@@ -30,8 +32,8 @@ try {
   & git diff --quiet HEAD -- @codePaths
   $dirty = $LASTEXITCODE -ne 0
   $untracked = @(& git ls-files --others --exclude-standard -- @codePaths)
-  $commit = (& git rev-parse HEAD).Trim()
-  $subject = (& git log -1 --format=%s).Trim()
+  $commit = (& git log -1 --format=%H -- @codePaths).Trim()
+  $subject = (& git log -1 --format=%s $commit).Trim()
   $ErrorActionPreference = 'Stop'
   if ($dirty -or $untracked.Count) { throw "the sweep code has uncommitted changes ($($codePaths -join ', ')): commit them first" }
 
@@ -40,7 +42,7 @@ try {
   if (Test-Path -LiteralPath (Join-Path $codeDir 'COMMIT.txt')) { $have = (Get-Content -LiteralPath (Join-Path $codeDir 'COMMIT.txt') -Raw).Trim() }
   if ($have -ne $commit) {
     $zip = Join-Path ([IO.Path]::GetTempPath()) "nm_sweep_code_$commit.zip"
-    & git archive --format=zip -o $zip HEAD -- @codePaths
+    & git archive --format=zip -o $zip $commit -- @codePaths
     if ($LASTEXITCODE -ne 0) { throw "git archive failed" }
     if (Test-Path -LiteralPath $codeDir) { Remove-Item -LiteralPath $codeDir -Recurse -Force }
     Expand-Archive -LiteralPath $zip -DestinationPath $codeDir
