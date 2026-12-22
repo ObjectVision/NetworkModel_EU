@@ -66,12 +66,44 @@ function Test-AreaInputs([string]$AreaDir) {
   return $true
 }
 
+# A write to the transfer folder can meet a sharing violation while someone reads the file
+# (Get-Content, an editor) or OneDrive syncs it. Such a write is tried this many times, this
+# many milliseconds apart; after that the runner warns and goes on without it.
+$SharedWriteTries  = 10
+$SharedWriteWaitMs = 500
+
+# Runs $Action until it succeeds or has failed $SharedWriteTries times, and returns whether it
+# succeeded. It never throws, so a busy file can neither stop the runner nor leave a sweep
+# that has started out of its bookkeeping.
+function Invoke-SharedWrite([string]$What, [scriptblock]$Action) {
+  $err = ''
+  for ($i = 1; $i -le $SharedWriteTries; $i++) {
+    try { & $Action; return $true }
+    catch { $err = $_.Exception.Message; if ($i -lt $SharedWriteTries) { Start-Sleep -Milliseconds $SharedWriteWaitMs } }
+  }
+  Write-Warning "$What not written after $SharedWriteTries tries: $err"
+  return $false
+}
+
+# Appends a line to status\<machine>.log and shows it. Never throws (Invoke-SharedWrite).
+# The file is opened for appending with read and write sharing, so this write does not lock
+# out a reader; Add-Content did.
 function Write-SweepStatus([string]$Dest, [string]$Machine, [string]$Message) {
-  $dir = Join-Path $Dest 'status'
-  New-Item -ItemType Directory -Force -Path $dir | Out-Null
   $line = "{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Message
-  Add-Content -LiteralPath (Join-Path $dir "$Machine.log") -Value $line -Encoding UTF8
   Write-Host $line
+  $dir = Join-Path $Dest 'status'
+  $path = Join-Path $dir "$Machine.log"
+  Invoke-SharedWrite "status line '$Message'" {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $fs = New-Object System.IO.FileStream($path, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+    $sw = $null
+    try {
+      $sw = New-Object System.IO.StreamWriter($fs, (New-Object System.Text.UTF8Encoding $true))   # BOM only in a new file
+      $sw.WriteLine($line)
+    } finally {
+      if ($sw) { $sw.Dispose() } else { $fs.Dispose() }
+    }
+  } | Out-Null
 }
 
 # Copy the code snapshot of the transfer folder to the work folder when its commit differs

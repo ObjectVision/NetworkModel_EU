@@ -71,12 +71,15 @@ function Test-RunningElsewhere([string]$area, [string]$func) {
 
 function Write-RunningList {
   $dir = Join-Path $Dest 'status'
-  New-Item -ItemType Directory -Force -Path $dir | Out-Null
   $hb = Join-Path $dir "$Machine.running"
-  Set-Content -LiteralPath $hb -Value @($running.Keys) -Encoding ASCII
-  # Set-Content leaves the time of a file that was and stays empty unchanged, so an idle
-  # runner would look gone; set the time so that the file shows every poll.
-  (Get-Item -LiteralPath $hb).LastWriteTime = Get-Date
+  $keys = @($running.Keys)
+  Invoke-SharedWrite 'heartbeat' {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    Set-Content -LiteralPath $hb -Value $keys -Encoding ASCII
+    # Set-Content leaves the time of a file that was and stays empty unchanged, so an idle
+    # runner would look gone; set the time so that the file shows every poll.
+    (Get-Item -LiteralPath $hb).LastWriteTime = Get-Date
+  } | Out-Null
 }
 
 # Copy an area's inputs from the transfer folder into the local data folder, once they are
