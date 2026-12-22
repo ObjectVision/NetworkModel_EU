@@ -112,14 +112,14 @@ Container ModesList
 		}
 	}
 	
-	unit<uint32> List_selectie := subset(id(List) <= 5 || id(List) == 9)
+	unit<uint32> List_selectie := select_with_org_rel(id(List) <= 5 || id(List) == 9)
 	{
-		attribute<string> name         := List/Name[nr_OrgEntity];
+		attribute<string> name         := List/Name[org_rel];
 		attribute<string> Label         := name, DialogType = "LabelText";
-		// attribute<uint32> SymbolColor  := List/SymbolColor[nr_OrgEntity], DialogType = "SymbolColor";
-		attribute<uint32> PenColor  := List/BrushColor[nr_OrgEntity], DialogType = "PenColor";
-		attribute<uint32> ModeNr       := List/ModeNr[nr_OrgEntity];
-		attribute<uint8> IsGelijkvloers  := List/IsGelijkvloers[nr_OrgEntity];
+		// attribute<uint32> SymbolColor  := List/SymbolColor[org_rel], DialogType = "SymbolColor";
+		attribute<uint32> PenColor  := List/BrushColor[org_rel], DialogType = "PenColor";
+		attribute<uint32> ModeNr       := List/ModeNr[org_rel];
+		attribute<uint8> IsGelijkvloers  := List/IsGelijkvloers[org_rel];
 		container V := for_each_nedv(replace(name,';','','ú','u',' ','_','-','_','?','','/',''), String(ID(.))+'[..]', void, .);
 	}
 

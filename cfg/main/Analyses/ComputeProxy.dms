@@ -36,7 +36,7 @@ container ComputeProxy: Using = "Units;geography;SourceData;"
 		
 		
 		unit<uint64> Matrix :=
-			dijkstra_m64('bidirectional(link_flag);startPoint(Node_rel);endPoint(Node_rel);cut(OrgZone_max_imp);alternative(link_imp):alt_imp;od:OrgZone_rel,DstZone_rel,impedance'
+			impedance_matrix_od64('bidirectional(link_flag);startPoint(Node_rel);endPoint(Node_rel);cut(OrgZone_max_imp);alternative(link_imp):alt_imp;od:OrgZone_rel,DstZone_rel,impedance'
 				, FinalLinkSet/impedance
 				, FinalLinkSet/F1
 				, FinalLinkSet/F2

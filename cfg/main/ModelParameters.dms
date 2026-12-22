@@ -79,20 +79,20 @@
 				attribute<string> name : ['Germany', 'Netherlands', 'Belgium'];
 			}
 			
-			unit<uint32> Germany := subset(country == 'DE')
+			unit<uint32> Germany := select_with_org_rel(country == 'DE')
 			{
-				attribute<string> name  := ../name[nr_OrgEntity];
-				attribute<string> label := ../label[nr_OrgEntity];
+				attribute<string> name  := ../name[org_rel];
+				attribute<string> label := ../label[org_rel];
 			}
-			unit<uint32> Netherlands := subset(country == 'NL')
+			unit<uint32> Netherlands := select_with_org_rel(country == 'NL')
 			{
-				attribute<string> name  := ../name[nr_OrgEntity];
-				attribute<string> label := ../label[nr_OrgEntity];
+				attribute<string> name  := ../name[org_rel];
+				attribute<string> label := ../label[org_rel];
 			}
-			unit<uint32> Belgium := subset(country == 'BE')
+			unit<uint32> Belgium := select_with_org_rel(country == 'BE')
 			{
-				attribute<string> name  := ../name[nr_OrgEntity];
-				attribute<string> label := ../label[nr_OrgEntity];
+				attribute<string> name  := ../name[org_rel];
+				attribute<string> label := ../label[org_rel];
 			}
 		}
 	}

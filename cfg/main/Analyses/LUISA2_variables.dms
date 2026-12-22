@@ -60,7 +60,7 @@ container LUISA2_variables: Using = "geography;SourceData;" {
 		unit<uint32> Origins_sel:= select_with_attr_by_cond(Origins, Origins/Analysis_Countries_rel = inCountry);
 		unit<uint32> Destinations_sel:= select_with_attr_by_cond(Destinations, Destinations/Analysis_Countries_rel = inCountry);
 		
-		unit<uint64> Matrix:= dijkstra_m64('bidirectional(link_flag);startPoint(Node_rel);endPoint(Node_rel);cut(OrgZone_max_imp);od:OrgZone_rel,DstZone_rel,impedance'
+		unit<uint64> Matrix:= impedance_matrix_od64('bidirectional(link_flag);startPoint(Node_rel);endPoint(Node_rel);cut(OrgZone_max_imp);od:OrgZone_rel,DstZone_rel,impedance'
 			, Network/impedance
 			, Network/F1
 			, Network/F2

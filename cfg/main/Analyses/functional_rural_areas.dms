@@ -124,8 +124,8 @@ container Functional_Rural_Areas: using = "Units;geography;SourceData/RegionalUn
 			attribute<uint32>			hasExclv:=const(0,.,uint32);//uint32(exclv);
 			attribute<uint32>	   		in_fm:= pcount(FullMatrix/from_area);
 			
-			unit<uint32> NotFUAs:= subset(IsDefined(NodeRef)) {
-				attribute<NodeSet> NodeRef:= Areas/NodeRef[Nr_OrgEntity];
+			unit<uint32> NotFUAs:= select_with_org_rel(IsDefined(NodeRef)) {
+				attribute<NodeSet> NodeRef:= Areas/NodeRef[org_rel];
 			}
 		}
 		unit<uint32> Areas_Connection_Matrix:= polygon_connectivity(Areas/iGeom) {
@@ -133,22 +133,22 @@ container Functional_Rural_Areas: using = "Units;geography;SourceData/RegionalUn
 		}
 			
 		unit<uint32> FullMatrix: expr = "	
-			dijkstra_m('bidirectional(link_flag);startPoint(Node_rel);endPoint(Node_rel);cut(OrgZone_max_imp);od:OrgZone_rel,DstZone_rel,impedance'
+			impedance_matrix('bidirectional(link_flag);startPoint(Node_rel);endPoint(Node_rel);cut(OrgZone_max_imp);od:OrgZone_rel,DstZone_rel,impedance'
 				, Network/impedance, Network/F1, Network/F2, !Network/IsOneDirection, Areas/NotFUAs/NodeRef, Areas/NotFUAs/NodeRef, matrix_max_time)", keepdata = "True" {
-			attribute<Areas> from_area:= 	Areas/NotFUAs/Nr_OrgEntity[OrgZone_rel];
-			attribute<Areas> to_area:= 		Areas/NotFUAs/Nr_OrgEntity[DstZone_rel];
+			attribute<Areas> from_area:= 	Areas/NotFUAs/org_rel[OrgZone_rel];
+			attribute<Areas> to_area:= 		Areas/NotFUAs/org_rel[DstZone_rel];
 			attribute<upoint>uni_id:=		point(from_area, to_area, upoint);
 			attribute<float32>	Eucl_Km:	expr = "float32(dist(Areas/centroid[from_area], Areas/centroid[to_area])) / 1000f";		
 			attribute<bool>	 sel:=			IsDefined(from_area) && IsDefined(to_area) && from_area <> to_area;
 		}
-		unit<uint32> SelMatrix:= subset(FullMatrix/sel), KeepData = "True" {
-			attribute<Areas> 	from:= 		FullMatrix/from_area[Nr_OrgEntity];
-			attribute<Areas> 	to:= 		FullMatrix/to_area[Nr_OrgEntity];
+		unit<uint32> SelMatrix:= select_with_org_rel(FullMatrix/sel), KeepData = "True" {
+			attribute<Areas> 	from:= 		FullMatrix/from_area[org_rel];
+			attribute<Areas> 	to:= 		FullMatrix/to_area[org_rel];
 			attribute<FullMatrix>inversion:=rlookup(point(to, from, upoint), FullMatrix/uni_id);
 			attribute<upoint>	sorted_id:=	point(min_elem(from, to), max_elem(from, to), upoint);
 			attribute<float32>	conn:= 		float32(IsDefined(rlookup(sorted_id, Areas_Connection_Matrix/sorted_id)));
-			attribute<float32>	dist:= 		min_elem(FullMatrix/Eucl_km[Nr_OrgEntity], FullMatrix/Eucl_km[inversion]);
-			attribute<float32>	min:= 		float32(convert(min_elem(FullMatrix/Impedance[Nr_OrgEntity], FullMatrix/Impedance[inversion]), min_f));
+			attribute<float32>	dist:= 		min_elem(FullMatrix/Eucl_km[org_rel], FullMatrix/Eucl_km[inversion]);
+			attribute<float32>	min:= 		float32(convert(min_elem(FullMatrix/Impedance[org_rel], FullMatrix/Impedance[inversion]), min_f));
 		}
 		
 		container init {
@@ -198,21 +198,21 @@ container Functional_Rural_Areas: using = "Units;geography;SourceData/RegionalUn
 			parameter<string> filepath:= '%LocalDataProjDir%/Functional_Rural_Areas/'+settlements_refname+'/Base_'+inThreshold+path_addition+'/'+variants/LabelText[inVariant]+'/'+inCountry;
 			
 			container StoreAreas {
-				unit<uint32> AreaCll:= subset(Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/iter_unfinished), StorageName = "=filepath+'.dbf'" {
-					attribute<LambertEA> Geometry (polygon):= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Geometry[Nr_OrgEntity], StorageName = "=filepath+'.shp'";
-					attribute<string>	 Name:= replace(Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Name[Nr_OrgEntity], ' / ', ', ') ;
-					attribute<string>	 Category:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Category[Nr_OrgEntity];
-					attribute<float32>	 Pop:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Pop[Nr_OrgEntity];
-					attribute<uint16>	 Iter:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Iter[Nr_OrgEntity];
+				unit<uint32> AreaCll:= select_with_org_rel(Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/iter_unfinished), StorageName = "=filepath+'.dbf'" {
+					attribute<LambertEA> Geometry (polygon):= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Geometry[org_rel], StorageName = "=filepath+'.shp'";
+					attribute<string>	 Name:= replace(Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Name[org_rel], ' / ', ', ') ;
+					attribute<string>	 Category:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Category[org_rel];
+					attribute<float32>	 Pop:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Pop[org_rel];
+					attribute<uint16>	 Iter:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Iter[org_rel];
 					attribute<uint32>	 Def:= uint32(Iter = max(Iter));
-					attribute<uint32>	 FUA:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/FUA[Nr_OrgEntity];
-					attribute<uint32>	 Exclv:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Exclv[Nr_OrgEntity];
-					attribute<uint32>	 fconns:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/fconns[Nr_OrgEntity];
-					attribute<uint32>	 tconns:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/tconns[Nr_OrgEntity];
-					//attribute<float32>	 min_t:=  Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/min_t[Nr_OrgEntity];
-					//attribute<float32>   max_t:=  Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/max_t[Nr_OrgEntity];
-					attribute<uint32> 	 n_f:=	  Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/n_f[Nr_OrgEntity];
-					attribute<uint32> 	 n_t:=	  Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/n_t[Nr_OrgEntity];
+					attribute<uint32>	 FUA:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/FUA[org_rel];
+					attribute<uint32>	 Exclv:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/Exclv[org_rel];
+					attribute<uint32>	 fconns:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/fconns[org_rel];
+					attribute<uint32>	 tconns:= Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/tconns[org_rel];
+					//attribute<float32>	 min_t:=  Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/min_t[org_rel];
+					//attribute<float32>   max_t:=  Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/max_t[org_rel];
+					attribute<uint32> 	 n_f:=	  Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/n_f[org_rel];
+					attribute<uint32> 	 n_t:=	  Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/n_t[org_rel];
 				}
 				unit<uint32> AreaCll_ReadOnly: StorageName = "= propValue(AreaCll, 'StorageName')", storagereadonly = "True", storagetype = "gdal.vect" {
 					attribute<LambertEA> Geometry (polygon);
@@ -223,15 +223,15 @@ container Functional_Rural_Areas: using = "Units;geography;SourceData/RegionalUn
 					attribute<uint32>	 FUA;
 					attribute<uint32>	 Exclv;
 				}
-				unit<uint32> AreaCll_ReadOnly_Def:= subset(AreaCll_ReadOnly/Def = 1) {
-					attribute<LambertEA> Geometry (polygon):= AreaCll_ReadOnly/Geometry[Nr_OrgEntity];
-					attribute<string>	 Name:= AreaCll_ReadOnly/Name[Nr_OrgEntity];
-					attribute<string>	 Category:= AreaCll_ReadOnly/Category[Nr_OrgEntity];
-					attribute<float32>	 Pop:= AreaCll_ReadOnly/Pop[Nr_OrgEntity];
-					attribute<uint16>	 Iter:= AreaCll_ReadOnly/Iter[Nr_OrgEntity];
-					attribute<uint32>	 Def:= AreaCll_ReadOnly/Def[Nr_OrgEntity];
-					attribute<uint32>	 FUA:= AreaCll_ReadOnly/FUA[Nr_OrgEntity];
-					attribute<uint32>	 Exclv:= AreaCll_ReadOnly/Exclv[Nr_OrgEntity];
+				unit<uint32> AreaCll_ReadOnly_Def:= select_with_org_rel(AreaCll_ReadOnly/Def = 1) {
+					attribute<LambertEA> Geometry (polygon):= AreaCll_ReadOnly/Geometry[org_rel];
+					attribute<string>	 Name:= AreaCll_ReadOnly/Name[org_rel];
+					attribute<string>	 Category:= AreaCll_ReadOnly/Category[org_rel];
+					attribute<float32>	 Pop:= AreaCll_ReadOnly/Pop[org_rel];
+					attribute<uint16>	 Iter:= AreaCll_ReadOnly/Iter[org_rel];
+					attribute<uint32>	 Def:= AreaCll_ReadOnly/Def[org_rel];
+					attribute<uint32>	 FUA:= AreaCll_ReadOnly/FUA[org_rel];
+					attribute<uint32>	 Exclv:= AreaCll_ReadOnly/Exclv[org_rel];
 					attribute<ipoint>	 iGeom (polygon):= Geometry[ipoint];
 				}
 				parameter<uint32> 	nr_zones:= #AreaCll_ReadOnly_Def;
@@ -279,7 +279,7 @@ container Functional_Rural_Areas: using = "Units;geography;SourceData/RegionalUn
 				}
 				attribute<NewAreas> FRAid (Settlements):= point_in_polygon(Settlements/Geometry, NewAreas/Geometry);
 				unit<uint32> NewAreas:= unique(PrevAreas/newId), DialogData="iGeom", DialogType = "map" {
-					attribute<ipoint>	iGeom (polygon):= partitioned_union_polygon(PrevAreas/iGeom, PrevAreas/newRef);
+					attribute<ipoint>	iGeom (polygon):= bp_union_polygon(PrevAreas/iGeom, PrevAreas/newRef);
 					attribute<LambertEA> Geometry (polygon):= iGeom[LambertEA];
 					attribute<string>	 Label:= hasExclv < 1 ? MakeDefined(Settlements/Label[max_index(Settlements/Pop, FRAid)], 'None') : 'Exclaves '+inCountry;
 					attribute<string>	 Category:= const('not tracked',.,string);//MakeDefined(Settlements/Category[max_index(Settlements/Pop, FRAid)], 'None');
