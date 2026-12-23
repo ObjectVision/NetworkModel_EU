@@ -363,11 +363,11 @@ container Locations : using = "geography;units"
 		// 20.19 reader does not (probed 10 Sep 2026: read through CountryDataT like the rest),
 		// so Finland is back; the template's calculated geometry (from lat/lon) takes
 		// precedence over the reader's own geometry column, as for every other country.
-		unit<uint8> Country := range(0b, 20b)
+		unit<uint8> Country := range(0b, 24b)
 		{
-			attribute<string> Name : ['Austria', 'Belgium', 'Czechia', 'Denmark', 'Estonia', 'France', 'Ireland', 'Iceland', 'Italy', 'Lithuania', 'Luxembourg', 'Latvia', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Slovenia', 'Sweden', 'Hungary', 'Finland'];
+			attribute<string> Name : ['Austria', 'Belgium', 'Czechia', 'Denmark', 'Estonia', 'France', 'Ireland', 'Iceland', 'Italy', 'Lithuania', 'Luxembourg', 'Latvia', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Slovenia', 'Sweden', 'Hungary', 'Finland', 'Bulgaria', 'Croatia', 'Romania', 'Spain'];
 			attribute<string> Label := Name;
-			attribute<string> Code : ['aut', 'bel', 'cze', 'dnk', 'est', 'fra', 'irl', 'isl', 'ita', 'ltu', 'lux', 'lva', 'nld', 'nor', 'pol', 'prt', 'svn', 'swe', 'hun', 'fin'];
+			attribute<string> Code : ['aut', 'bel', 'cze', 'dnk', 'est', 'fra', 'irl', 'isl', 'ita', 'ltu', 'lux', 'lva', 'nld', 'nor', 'pol', 'prt', 'svn', 'swe', 'hun', 'fin', 'bgr', 'hrv', 'rou', 'esp'];
 			attribute</SourceData/RegionalUnits/Country/subset> Country_rel:= rlookup(Name, /SourceData/RegionalUnits/Country/subset/NAME_ENGL);
 			// Every country is a parquet with lat/lon columns, read via CountryDataT.
 			// Italy (issue #53, OECD delivery of 7 Sep 2026): the Ministry of Health list,
@@ -378,6 +378,16 @@ container Locations : using = "geography;units"
 			// parquet is kept beside it as ita_pharmacies_20260622_unchecked.parquet.
 			// Hungary (same delivery): 3,094 pharmacies, geocoded by the OECD from a
 			// coordinate-less source; records starting with "DR." removed (accuracy 76% → 90%).
+			// Bulgaria (3,042), Croatia (1,075), Romania (9,168) and Spain (23,304): put in
+			// the OECD project folder on 18 Dec 2026 (metadata v202612); a copy of that
+			// folder reached Object Vision on 22 Dec 2026. Where the address could not be
+			// found, the OECD placed the pharmacy at the population-weighted centre of its
+			// postcode area, municipality or village (Spain 8.8%, Romania 1,195, Bulgaria 255);
+			// the column flag marks only part of these with "U". They are kept, so several
+			// pharmacies can share one point. The Spanish data come from PGEU: use only in this
+			// project, no facility-level data published, results carry the PGEU disclaimer.
+			// Spain and Romania are run per NUTS-1 region (ES1..ES6, RO1..RO4); the Canary
+			// Islands (ES7) lie outside the population grid and are not run.
 			attribute<string> FileName   := '%NetworkModelDataDir%/Locations/pharmacies/'+Code+'_pharmacies.parquet';
 			attribute<string> Calculator := 'CountryDataT("'+FileName+'")';
 			container V := for_each_nedv(Name, string(ID(.))+'[..]', void, .);
@@ -386,9 +396,9 @@ container Locations : using = "geography;units"
 		// country-by-country, so EU is unioned over THESE only — a missing-country file
 		// then never breaks the whole pharmacy pipeline. Each Name must also appear in
 		// Country/Name above; ADD A NAME HERE (and bump nrofrows) as each parquet lands.
-		unit<uint32> AvailableCountry : nrofrows = 20
+		unit<uint32> AvailableCountry : nrofrows = 24
 		{
-			attribute<string> Name : ['Austria', 'Belgium', 'Czechia', 'Denmark', 'Estonia', 'France', 'Ireland', 'Iceland', 'Italy', 'Lithuania', 'Luxembourg', 'Latvia', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Slovenia', 'Sweden', 'Hungary', 'Finland']; // every enum country has a parquet
+			attribute<string> Name : ['Austria', 'Belgium', 'Czechia', 'Denmark', 'Estonia', 'France', 'Ireland', 'Iceland', 'Italy', 'Lithuania', 'Luxembourg', 'Latvia', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Slovenia', 'Sweden', 'Hungary', 'Finland', 'Bulgaria', 'Croatia', 'Romania', 'Spain']; // every enum country has a parquet
 
 		}
 		template CountryDataT

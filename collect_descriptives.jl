@@ -10,13 +10,16 @@ out_csv  = length(ARGS) >= 2 ? ARGS[2] : joinpath(dir, "descriptive_table.csv")
 nuts_csv = replace(out_csv, r"\.csv$" => "_nuts1.csv")
 
 # Iceland omitted: outside the Ardeco population grid (0 residents → meaningless catchments).
-country_order = ["Austria", "Belgium", "Czechia", "Denmark", "Estonia", "Finland", "France",
-                 "Hungary", "Ireland", "Italy", "Latvia", "Lithuania", "Luxembourg",
-                 "Netherlands", "Norway", "Poland", "Portugal", "Slovenia", "Sweden"]
+# Romania and Spain have no country row for now: make_descriptive_table.bat runs them per NUTS1 only.
+country_order = ["Austria", "Belgium", "Bulgaria", "Croatia", "Czechia", "Denmark", "Estonia",
+                 "Finland", "France", "Hungary", "Ireland", "Italy", "Latvia", "Lithuania",
+                 "Luxembourg", "Netherlands", "Norway", "Poland", "Portugal", "Slovenia", "Sweden"]
 nuts1_order   = ["Netherlands",
                  "France", "FR1", "FRB", "FRC", "FRD", "FRE", "FRF", "FRG", "FRH", "FRI", "FRJ", "FRK", "FRL", "FRM",
                  "Italy", "ITC", "ITF", "ITG", "ITH", "ITI",
-                 "Sweden", "SE1", "SE2", "SE3"]
+                 "Sweden", "SE1", "SE2", "SE3",
+                 "RO1", "RO2", "RO3", "RO4",
+                 "ES1", "ES2", "ES3", "ES4", "ES5", "ES6"]
 
 fmt(x) = x isa AbstractFloat ? (isinteger(x) ? string(Int(round(x))) : string(round(x; digits = 1))) : string(x)
 
