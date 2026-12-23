@@ -6,7 +6,11 @@
 #   code\                    snapshot of the sweep code at one commit, with COMMIT.txt
 #   inputs\<area>\           the six OD arrow files of an area and manifest.csv (size, SHA-256)
 #   reference\               logs of this machine for the smoke test of a worker
-#   jobs.csv                 machine,area,func,order: which machine runs which sweep
+#   pin\cross_pin_tasks.tsv  input of the pin jobs (pin_cross.jl), from doc\cross_pin_tasks.py
+#   pin\jobs.csv             machine,area,func,order[,kind,gb,threads,time_limit]: the pin jobs, kept apart
+#                            from jobs.csv so that older runners do not see them
+#   jobs.csv                 machine,area,func,order[,kind,gb,threads]: which machine runs which
+#                            sweep (run_sweep_jobs.ps1 describes the optional columns)
 #   slots.csv                optional machine,slots: overrides the number of parallel sweeps
 #   machines\<machine>.txt   hardware and Julia found by setup_worker.ps1
 #   status\<machine>.log     one line per started or finished sweep

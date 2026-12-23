@@ -1,6 +1,6 @@
-# One table of the cross-lambda for every study area -- 19 countries (France, Italy, Sweden and
-# Poland as the sums of their NUTS-1 regions, build_deck_data.py AGGREGATES) and the 28 NUTS-1
-# regions -- both travel-cost functions side by side, for mailing. The direct country-level
+# One table of the cross-lambda for every study area -- the countries (France, Italy, Sweden,
+# Poland, Romania and Spain as the sums of their NUTS-1 regions, build_deck_data.py AGGREGATES)
+# and those NUTS-1 regions -- both travel-cost functions side by side, for mailing. The direct country-level
 # Poland sweep is left out (its aggregate replaces it).
 #   PYTHONIOENCODING=utf-8 python cross_lambda_table.py   -> doc/cross_lambda_table.csv
 #
@@ -18,16 +18,15 @@ import csv, json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from build_deck_data import NICE, ORDER
+from build_deck_data import AGGREGATES, NICE, ORDER
 
-COUNTRY_OF = {"FR": "France", "IT": "Italy", "SE": "Sweden", "PL": "Poland"}
-COUNTRIES = {"Netherlands", "Luxembourg", "Estonia", "Latvia", "Slovenia", "Lithuania", "Ireland", "Norway",
-             "Denmark", "Austria", "Portugal", "Czechia", "Belgium", "Poland", "Hungary", "Finland",
-             "France", "Italy", "Sweden"}
+# A NUTS-1 region belongs to the country of build_deck_data.AGGREGATES that sums it; every
+# other area of the deck is a country.
+COUNTRY_OF = {m: c for c, ms in AGGREGATES.items() for m in ms}
 
 
 def country_of(reg):
-    return reg if reg in COUNTRIES else COUNTRY_OF[reg[:2]]
+    return COUNTRY_OF.get(reg, reg)
 
 
 cross = {}
@@ -58,7 +57,7 @@ for reg in ORDER:
     rows.append({
         "area": reg,
         "name": NICE.get(reg, (reg, reg))[1],
-        "level": ("country (NUTS-1 aggregate)" if agg else "country") if reg in COUNTRIES else "NUTS-1",
+        "level": "NUTS-1" if reg in COUNTRY_OF else ("country (NUTS-1 aggregate)" if agg else "country"),
         "country": ctry,
         "oecd_archetype": t.get("archetype", ""),
         "archetype_name": t.get("archetype_name", ""),

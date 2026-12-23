@@ -9,7 +9,9 @@
 #   4. with -SmokeTest: sweeps -SmokeArea with both travel-cost functions (minutes for
 #      Luxembourg) and compares the scenario summaries with reference\<commit>\ in the
 #      transfer folder. The first machine that runs the smoke test of a commit writes that
-#      reference, so run it first on the machine that built the inputs.
+#      reference, so run it first on the machine that built the inputs. When the transfer
+#      folder holds pin\cross_pin_tasks.tsv, it also runs pin_cross.jl for -SmokeArea with both
+#      functions (without arrows) and compares the new rows and the pin summary likewise.
 param(
   [string]$Dest = '',
   [string]$WorkDir = 'C:\LocalData\networkmodel_eu_sweeps',
@@ -61,6 +63,15 @@ $lines = @(
 )
 
 # 4. smoke test
+# The part of a pin log that must match between machines: the new rows and the pin summary
+# (the walk lines before it carry solve times).
+function Get-PinBlock([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path)) { return @() }
+  $t = @(Get-Content -LiteralPath $Path -Encoding UTF8)
+  $i = ($t | Select-String -Pattern '^Combined sweep' | Select-Object -Last 1).LineNumber
+  if (-not $i) { return @() }
+  return @($t[($i - 1)..($t.Count - 1)])
+}
 function Get-SummaryBlock([string]$Path) {
   $t = @(Get-Content -LiteralPath $Path -Encoding UTF8)
   $i = ($t | Select-String -Pattern 'scenario summary' | Select-Object -Last 1).LineNumber
@@ -107,6 +118,38 @@ if ($SmokeTest) {
         $lines += "smoke:     $SmokeArea $f finished in $secs s; scenario summary identical to that of $refMachine"
       } else {
         $lines += "smoke:     $SmokeArea $f finished in $secs s; scenario summary DIFFERS from that of $refMachine in $($diff.Count / 2) line(s), e.g. '$(($diff | Select-Object -First 1).InputObject.Trim())'"
+      }
+    }
+    # the pin job (pin_cross.jl) on the same area, when the transfer folder has its task file
+    $tasks = Join-Path $Dest 'pin\cross_pin_tasks.tsv'
+    if (-not (Test-Path -LiteralPath $tasks)) { continue }
+    Copy-Item -LiteralPath $tasks -Destination (Join-Path $smoke 'cross_pin_tasks.tsv') -Force
+    New-Item -ItemType Directory -Force -Path (Join-Path $smoke 'out') | Out-Null
+    $env:COUNTRIES = ''; $env:PIN_AREA = $SmokeArea; $env:PIN_TASKS = Join-Path $smoke 'cross_pin_tasks.tsv'
+    $env:PIN_OUT_DIR = Join-Path $smoke 'out'; $env:PIN_WRITE_ARROWS = '0'
+    $runLog = Join-Path $smoke "pinrun_${SmokeArea}_$f.log"
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    Push-Location $smoke
+    & $env:ComSpec /c "julia $($prefix -join ' ') --startup-file=no --threads=1 `"--project=$code\julia_env`" pin_cross.jl > `"$runLog`" 2>&1"
+    Pop-Location
+    $secs = [int]$sw.Elapsed.TotalSeconds
+    foreach ($v in 'PIN_AREA', 'PIN_TASKS', 'PIN_OUT_DIR', 'PIN_WRITE_ARROWS') { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }
+    $pinLog = Join-Path $smoke "out\pin_${SmokeArea}_$f.log"
+    if (-not ((Get-Content -LiteralPath $runLog -Tail 3 -ErrorAction SilentlyContinue) -match 'pin run complete')) {
+      $lines += "smoke:     pin $SmokeArea $f FAILED after $secs s (log $runLog)"; continue
+    }
+    $mine = Get-PinBlock $pinLog
+    if ($makeRef) {
+      Copy-Item -LiteralPath $pinLog -Destination $refDir -Force
+      $lines += "smoke:     pin $SmokeArea $f finished in $secs s; written as the reference of commit $commit"
+    } else {
+      $ref = Get-PinBlock (Join-Path $refDir "pin_${SmokeArea}_$f.log")
+      if (-not $ref.Count) { $lines += "smoke:     pin $SmokeArea $f finished in $secs s; the reference has no pin log to compare with"; continue }
+      $diff = @(Compare-Object -ReferenceObject $ref -DifferenceObject $mine -SyncWindow 0)
+      if ($diff.Count -eq 0) {
+        $lines += "smoke:     pin $SmokeArea $f finished in $secs s; new rows and pin summary identical to those of $refMachine"
+      } else {
+        $lines += "smoke:     pin $SmokeArea $f finished in $secs s; new rows or pin summary DIFFER from those of $refMachine in $($diff.Count / 2) line(s), e.g. '$(($diff | Select-Object -First 1).InputObject.Trim())'"
       }
     }
   }

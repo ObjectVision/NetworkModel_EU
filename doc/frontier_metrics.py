@@ -8,11 +8,22 @@
 #   corner C = (S2_x, S1_y)                                                    (opposite rect corner)
 #   rect_area = (B_x - S2_x) * (B_y - S1_y)        RAW units (facilities x travel-cost)
 #   diag = segment B -> C; cross = diag ∩ frontier  (the balanced-improvement point)
-#   lambda_cross = w(at cross) * FACILITY_MIN_COSTS  (real EUR)
+#   lambda_cross = the λ of the LP frontier at the crossing's count (real EUR, λ = w·FACILITY_MIN_COSTS)
 #
-# All values are interpolated linearly between the two bracketing frontier
+# The geometry is interpolated linearly between the two bracketing frontier
 # points (chord interpolation). Convexity ⇒ chords slightly OVER-estimate the
 # true frontier, so S1_y/rect_area are mild upper bounds — stated, not hidden.
+#
+# lambda_cross (since 23 Dec 2026): P and Q are the two LP solutions around the crossing's
+# count (by the LP count sum_y; the multistart opens round(sum_y)), and lambda_cross is the λ
+# at which they cost the same, (relax_Q - relax_P) / (sum_y_P - sum_y_Q): the slope of the
+# LP frontier between them. When P and Q are neighbours on the LP frontier that is exactly
+# the λ at the crossing; otherwise the true λ lies between their own λ's (lambda_band).
+# pin_cross.jl narrows P and Q around every crossing and confirms neighbours where it can;
+# its logs (logs/pin_<area>_<FUNC>.log, logs/pingroup_<country>_<FUNC>.log) set lambda_exact.
+# For a country summed from its NUTS-1 regions only the w's every region solved count for P
+# and Q (the deck interpolates the regions at the other w's). lambda_cross_interp keeps the
+# earlier rule: w interpolated linearly between the two frontier points around the crossing.
 # `bracketed` flags say whether the swept range actually spans the target;
 # unbracketed S1/S2 are exactly what Round 2 / the Belgium-FRI high-λ runs fix.
 #
@@ -110,7 +121,57 @@ def diagonal_cross(env, B, C):
     return None
 
 
-def metrics_for(base, rows):
+def lp_pair(lp_rows, cx):
+    """The two LP solutions around count cx: P the one with the highest w that still has
+    sum_y >= cx, Q the next one up in w (the LP count falls with λ). None when unbracketed."""
+    rs = sorted([r for r in lp_rows if r.get("sum_y") is not None and r.get("relax") is not None and r.get("w")],
+                key=lambda r: r["w"])
+    ip = None
+    for i, r in enumerate(rs):
+        if r["sum_y"] >= cx:
+            ip = i
+    if ip is None or ip == len(rs) - 1 or rs[ip]["sum_y"] == rs[ip + 1]["sum_y"]:
+        return None
+    return rs[ip], rs[ip + 1]
+
+
+def lambda_tie(P, Q):
+    return (Q["relax"] - P["relax"]) / (P["sum_y"] - Q["sum_y"])
+
+
+LOGS = os.path.join(ROOT, "logs")
+
+
+def pin_summary(name, fn, group=False):
+    """The pin summary of logs/pin_<name>_<FUNC>.log (an area's own crossing) or
+    logs/pingroup_<name>_<FUNC>.log (a country's): P and Q's w, lambda_tie, neighbours."""
+    p = os.path.join(LOGS, f"{'pingroup' if group else 'pin'}_{name}_{fn}.log")
+    if not os.path.exists(p):
+        return None
+    t = open(p, encoding="utf-8", errors="replace").read()
+    i = t.rfind("Cross pin summary")
+    if i < 0 or "pin status: done" not in t[i:]:
+        return None
+    d = {}
+    for ln in t[i:].splitlines():
+        ln = ln.strip()
+        if ln.startswith("P: w = "):
+            d["P_w"] = float(ln.split()[3])
+        elif ln.startswith("Q: w = "):
+            d["Q_w"] = float(ln.split()[3])
+        elif ln.startswith("lambda_tie:"):
+            d["lambda_tie"] = float(ln.split()[1])
+        elif ln.startswith("neighbours:"):
+            d["neighbours"] = ln.split()[1] == "yes"
+        elif ln.startswith("stop:"):
+            d["stop"] = ln.split()[1]
+    return d if "P_w" in d and "Q_w" in d else None
+
+
+def metrics_for(base, rows, lp_rows=None, pin=None):
+    """lp_rows: the rows that are real LP solutions (default: all rows); pin: the pin summary
+    of this front (pin_summary), which marks lambda_cross exact when P and Q lie inside the
+    neighbours it confirmed."""
     if not rows or "cells" not in base or "cost" not in base:
         return None
     env = pareto_frontier(rows)
@@ -128,23 +189,67 @@ def metrics_for(base, rows):
     # area mostly ranks by region size; this ranks by improvement potential).
     rect_rel = ((Bx - S2x) / Bx) * ((By - S1y) / By) if Bx and By else None
     cross = diagonal_cross(env, (Bx, By), C)
-    lam = None
+    lam_interp = lam = None
+    band = pair_w = None
+    exact = False
     if cross is not None:
-        lam = interp_w_at_x(env, cross[0]) * FACILITY_MIN_COSTS
+        lam_interp = interp_w_at_x(env, cross[0]) * FACILITY_MIN_COSTS
+        pq = lp_pair(rows if lp_rows is None else lp_rows, cross[0])
+        if pq:
+            P, Q = pq
+            lam = lambda_tie(P, Q)
+            band = [P["w"] * FACILITY_MIN_COSTS, Q["w"] * FACILITY_MIN_COSTS]
+            pair_w = [P["w"], Q["w"]]
+            if pin:
+                same = abs(pin["P_w"] - P["w"]) <= 1e-9 * P["w"] and abs(pin["Q_w"] - Q["w"]) <= 1e-9 * Q["w"]
+                inside = pin["P_w"] * (1 - 1e-9) <= P["w"] and Q["w"] <= pin["Q_w"] * (1 + 1e-9)
+                exact = bool(pin.get("neighbours")) and inside
+                if same:
+                    lam = pin["lambda_tie"]          # full precision; the log rows carry relax rounded to the unit
+        else:
+            lam = lam_interp
     return {
         "B": [Bx, By], "S1": [Bx, S1y], "S2": [S2x, By], "corner": list(C),
         "rect_area": rect_area, "rect_rel": rect_rel,
         "cross": list(cross) if cross else None,
-        "lambda_cross": lam, "s1_bracketed": s1_br, "s2_bracketed": s2_br,
+        "lambda_cross": lam, "lambda_cross_interp": lam_interp, "lambda_band": band,
+        "lambda_exact": exact, "cross_lp_pair_w": pair_w,
+        "s1_bracketed": s1_br, "s2_bracketed": s2_br,
         "frontier_count_range": [env[0][0], env[-1][0]],
         "n_frontier_pts": len(env),
     }
+
+
+def lp_rows_of(e, by, fn):
+    """The rows of entry e that are real LP solutions: all of an area's; of a country summed
+    from its regions only those at a w that every region solved."""
+    rows = e["func"][fn]["rows"]
+    parts = e.get("aggregated_from")
+    if not parts:
+        return rows
+    common = None
+    for p in parts:
+        ws = {round(r["w"], 9) for r in by[p]["func"][fn]["rows"]}
+        common = ws if common is None else common & ws
+    return [r for r in rows if round(r["w"], 9) in common]
+
+
+def pin_of(e, fn):
+    if e.get("aggregated_from"):
+        return pin_summary(e["region"], fn, group=True)
+    return pin_summary("Poland" if e["region"] == "Poland_sweep" else e["region"], fn)
+
+
+def metrics_of(e, by, fn):
+    f = e["func"][fn]
+    return metrics_for(f["baseline"], f["rows"], lp_rows_of(e, by, fn), pin_of(e, fn))
 
 
 def main():
     # optional suffix: `python frontier_metrics.py interp2` → frontier_metrics_interp2.*
     suffix = sys.argv[1] if len(sys.argv) > 1 else "interp1"
     data = json.load(open(os.path.join(ROOT, "doc", "deck_data.json"), encoding="utf-8"))
+    by = {e["region"]: e for e in data}
     out = {}
     table = []
     for e in data:
@@ -154,7 +259,7 @@ def main():
             f = e["func"].get(fn)
             if not f:
                 continue
-            m = metrics_for(f["baseline"], f["rows"])
+            m = metrics_of(e, by, fn)
             if m is None:
                 continue
             out[reg][fn] = m
@@ -168,6 +273,7 @@ def main():
         wtr = csv.writer(fh)
         wtr.writerow(["region", "func", "B_x", "B_y", "S1_y", "S2_x",
                       "rect_area", "rect_rel", "cross_x", "cross_y", "lambda_cross",
+                      "lambda_lo", "lambda_hi", "lambda_exact", "lambda_cross_interp",
                       "s1_bracketed", "s2_bracketed"])
         for reg, fn, m in table:
             wtr.writerow([reg, fn, m["B"][0], f'{m["B"][1]:.0f}', f'{m["S1"][1]:.0f}',
@@ -176,6 +282,10 @@ def main():
                           f'{m["cross"][0]:.1f}' if m["cross"] else "",
                           f'{m["cross"][1]:.0f}' if m["cross"] else "",
                           f'{m["lambda_cross"]:.1f}' if m["lambda_cross"] else "",
+                          f'{m["lambda_band"][0]:.1f}' if m["lambda_band"] else "",
+                          f'{m["lambda_band"][1]:.1f}' if m["lambda_band"] else "",
+                          m["lambda_exact"],
+                          f'{m["lambda_cross_interp"]:.1f}' if m["lambda_cross_interp"] else "",
                           m["s1_bracketed"], m["s2_bracketed"]])
 
     print(f"wrote {dest}\nwrote {csv_path}\n")

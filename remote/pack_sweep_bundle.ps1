@@ -11,6 +11,8 @@
 #     (<area>_od, _i and _j.arrow under ExistingPharmacies and NewPharmacies), with their sizes
 #     and SHA-256 in manifest.csv, so a worker can tell a complete file from one that is
 #     still syncing. A file whose hash did not change is not copied again.
+#   - pin\cross_pin_tasks.tsv: the input of pin_cross.jl (doc\cross_pin_tasks.py writes it in
+#     the repo), copied on every run when it changed, for the runners' pin and pingroup jobs.
 # Pack Luxembourg too: setup_worker.ps1 -SmokeTest sweeps it to compare machines.
 # Without -Areas only the code is refreshed. Running workers pick up a new code snapshot
 # only when they are restarted. START_SWEEPS.cmd and its README go to the top of the transfer
@@ -24,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 $Dest = Resolve-TransferDir $Dest
 $repo = Split-Path $PSScriptRoot -Parent
-$codePaths = @('lambda_sweep_simplex.jl', 'lp_run.jl', 'settings.jl', 'julia_env', 'remote')
+$codePaths = @('lambda_sweep_simplex.jl', 'lp_run.jl', 'settings.jl', 'pin_cross.jl', 'julia_env', 'remote')
 
 Push-Location $repo
 try {
@@ -56,6 +58,16 @@ try {
   foreach ($f in 'START_SWEEPS.cmd', 'README_START_SWEEPS.txt') {
     $t = (Get-Content -LiteralPath (Join-Path $codeDir "remote\$f") -Raw) -replace '\r?\n', "`r`n"
     [IO.File]::WriteAllText((Join-Path $Dest $f), $t, (New-Object Text.ASCIIEncoding))
+  }
+
+  $tasks = Join-Path $repo 'doc\cross_pin_tasks.tsv'
+  if (Test-Path -LiteralPath $tasks) {
+    $to = Join-Path $Dest 'pin\cross_pin_tasks.tsv'
+    if (-not (Test-Path -LiteralPath $to) -or (Get-FileHash -LiteralPath $to).Hash -ne (Get-FileHash -LiteralPath $tasks).Hash) {
+      New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+      Copy-Item -LiteralPath $tasks -Destination $to -Force
+      Write-Host "pin tasks: $to"
+    }
   }
 
   foreach ($a in @($Areas -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {

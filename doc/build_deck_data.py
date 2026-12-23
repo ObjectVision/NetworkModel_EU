@@ -409,6 +409,19 @@ def main():
                 have = {round(r["w"], 9) for r in rows}
                 rows = sorted(rows + [r for r in trows if round(r["w"], 9) not in have],
                               key=lambda r: r["w"])
+            # A pin run (pin_cross.jl, logs/pin_<reg>_<FN>.log) solves the LP around the crossing
+            # of the diagonal with the frontier (the cross-λ); its rows join the frontier at the
+            # w's not yet present. A pin log older than the sweep belongs to an earlier sweep and
+            # is skipped. frontier_metrics.py reads its summary from the same log.
+            pp = os.path.join(ROOT, "logs", f"pin_{logreg}_{fn}.log")
+            if os.path.exists(pp):
+                if os.path.getmtime(pp) > os.path.getmtime(p):
+                    _, prows, _ = parse(pp)
+                    have = {round(r["w"], 9) for r in rows}
+                    rows = sorted(rows + [r for r in prows if round(r["w"], 9) not in have],
+                                  key=lambda r: r["w"])
+                else:
+                    print(f"  WARNING {reg} {fn}: {os.path.basename(pp)} is older than the sweep log; skipped")
             apply_mean_t(logreg, fn, rows, scen)
             apply_polish(logreg, fn, rows, scen)
             warn_s2_shift(reg, fn, base, rows, scen)
