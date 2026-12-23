@@ -190,7 +190,6 @@ container RegionalUnits : using = "geography"
 		attribute<bool>      IsEU;
 		attribute<bool>      IsEFTA;
 		attribute<bool>      IsTerritory;
-		attribute<bool>      IsWithinStudyArea;
 		attribute<string> 	 CNTR_ID;
 		attribute<string>    name;
 	}
@@ -209,7 +208,7 @@ container RegionalUnits : using = "geography"
 
 	unit<uint32> EUplus         := select_with_attr_by_cond(Country, (Country/IsEU || Country/IsEFTA) && !Country/IsTerritory);
 	
-	unit<uint32> Continental_EU_undissolved := select_with_org_rel((Country_Split/IsEU || Country_Split/IsEFTA) && !Country_Split/IsTerritory && Country_Split/IsWithinStudyArea)
+	unit<uint32> Continental_EU_undissolved := select_with_org_rel((Country_Split/IsEU || Country_Split/IsEFTA) && !Country_Split/IsTerritory)
 	{
 		attribute<LambertEA>      geometry        (poly) := Country_Split/geometry_lea[org_rel];
 		attribute<string>         name                   := Country_Split/name[org_rel];

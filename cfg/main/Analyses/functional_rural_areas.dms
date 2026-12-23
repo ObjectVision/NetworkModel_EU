@@ -39,6 +39,10 @@ container Functional_Rural_Areas: using = "Units;Geography;SourceData/RegionalUn
 		
 		container iterate_by_Memberstates:= for_each_ne(region_unit/ZoneId, 'iterate_areas('+quote(region_unit/ZoneId)+')');
 		
+		//file store management
+		parameter<string> settlements_refname := 'v5';
+		parameter<string> base_dir := '%LocalDataProjDir%/Functional_Rural_Areas/'+ModelParameters/StudyArea+'/'+settlements_refname+'/Base_'+inThreshold+path_addition;
+		
 		container mozaik_over_Memberstates:= for_each_ne(variants/LabelText, 'doMozaikByVariant('+string(id(variants))+')') {
 			container storeall {
 				parameter<bool> button:= True, explicitsuppliers="= aslist(variants/LabelText+'/StoreDef',';')";
@@ -51,10 +55,11 @@ container Functional_Rural_Areas: using = "Units;Geography;SourceData/RegionalUn
 	Template doMozaikByVariant: Descr = "Mozaik member-state specific results and generate relevant statistics" {
 		parameter<variants> inVariant;
 		
-		parameter<string> settlements_refname:= ='iterate_by_Memberstates/'+first(region_unit/ZoneId)+'/ResultsByVariant/'+variants/LabelText[inVariant]+'/settlements_refname';
-		parameter<string> filepath:= '%LocalDataProjDir%/Functional_Rural_Areas/'+settlements_refname+'/Base_'+inThreshold+'/'+variants/LabelText[inVariant]+'/mozaik_';		
+		//parameter<string> settlements_refname:= ='iterate_by_Memberstates/'+first(region_unit/ZoneId)+'/ResultsByVariant/'+variants/LabelText[inVariant]+'/settlements_refname';
+		parameter<string> filepath:= base_dir+'/'+variants/LabelText[inVariant]+'/mozaik_';
 		
-		unit<uint32> StoreDef:= ='union_unit('+AsItemList('iterate_by_Memberstates/'+region_unit/ZoneId+'/ResultsByVariant/'+variants/LabelText[inVariant]+'/storeAreas/AreaCll_ReadOnly_Def')+')', StorageName = "=filepath+path_addition+'.shp'", storagetype = "gdalwrite.vect" {
+		unit<uint32> StoreDef:= ='union_unit('+AsItemList('iterate_by_Memberstates/'+region_unit/ZoneId+'/ResultsByVariant/'+variants/LabelText[inVariant]+'/storeAreas/AreaCll_ReadOnly_Def')+')', StorageName = "=filepath+'.shp'", storagetype = "gdalwrite.vect" 
+		{		
 			attribute<LambertEA> Geometry (polygon):= ='union_data(.,'+AsItemList('iterate_by_Memberstates/'+region_unit/ZoneId+'/ResultsByVariant/'+variants/LabelText[inVariant]+'/storeAreas/AreaCll_ReadOnly_Def/Geometry')+')';
 			attribute<string>	 Name:= ='union_data(.,'+AsItemList('iterate_by_Memberstates/'+region_unit/ZoneId+'/ResultsByVariant/'+variants/LabelText[inVariant]+'/storeAreas/AreaCll_ReadOnly_Def/Name')+')';
 			attribute<string>	 Category:= ='union_data(.,'+AsItemList('iterate_by_Memberstates/'+region_unit/ZoneId+'/ResultsByVariant/'+variants/LabelText[inVariant]+'/storeAreas/AreaCll_ReadOnly_Def/Category')+')';
@@ -70,10 +75,10 @@ container Functional_Rural_Areas: using = "Units;Geography;SourceData/RegionalUn
 			attribute<LambertEA> centroid:= centroid_or_mid(Geometry);
 			attribute<EUplus>	 EU_plus_rel:= point_in_polygon(centroid, EUplus/Geometry);
 		}
-		unit<ipoint> grid:= Geometries/Base_grid_1km {
-		//unit<spoint> grid:= Geometries/Base_grid_1km_spoint { // test to see if errors yielded in process with Continental_EU are not a consequence of grid definition
+		unit<ipoint> grid:= Geography/Base_grid_1km {
+		//unit<spoint> grid:= Geography/Base_grid_1km_spoint { // test to see if errors yielded in process with Continental_EU are not a consequence of grid definition
 			attribute<read_def> results_rel:= poly2grid(read_def/Geometry, .);	
-			attribute<EUplus> 	country_rel:= poly2grid(EUplus/Geometry, .);	
+			attribute<EUplus> 	country_rel:= country_definitions/country_definition_readonly;	
 			attribute<bool>		domestic:= read_def/EU_plus_rel[results_rel] = country_rel;
 		}
 		unit<uint32> stats:= read_def { 
@@ -196,8 +201,8 @@ container Functional_Rural_Areas: using = "Units;Geography;SourceData/RegionalUn
 			
 			container Accumulate_Areas:= loop(AreaAccumulator, uint16(min_elem(#Areas, 100)));
 			
-			parameter<string> settlements_refname:= 'v5'; //='Analyses/Settlements_Per_Continent/'+Continent_name+'/select/refname'; // usual to pass varying setttlement definitions.
-			parameter<string> filepath:= '%LocalDataProjDir%/Functional_Rural_Areas/'+ModelParameters/StudyArea+'/'+settlements_refname+'/Base_'+inThreshold+path_addition+'/'+variants/LabelText[inVariant]+'/'+inCountry;
+			//parameter<string> settlements_refname:= 'v5';   // now at template level
+			parameter<string> filepath:= base_dir+'/'+variants/LabelText[inVariant]+'/'+inCountry;
 			
 			container StoreAreas {
 				unit<uint32> AreaCll:= select_with_org_rel(Accumulate_Areas/lastIter/nextValue/Collect/IterAreas/iter_unfinished), StorageName = "=filepath+'.shp'", storagetype = "gdalwrite.vect" {

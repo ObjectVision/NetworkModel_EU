@@ -43,9 +43,9 @@ Container POI_accessibility: using = "units", descr = "Automated computation of 
 	unit<uint32> ResultsPoints:= NetContainerRef/OrgDomain, descr = "The grid to which results are stored"
 	{
 		attribute<NodeSet> NodeRel:= NodeSet/OrgNode_rel;
-		attribute<Geometries/Base_grid_1km> grid_domain_rel:= NetContainerRef/OrgDomain/grid_domain_rel;
+		attribute<Geography/Base_grid_1km> grid_domain_rel:= NetContainerRef/OrgDomain/grid_domain_rel;
 	}
-	unit<ipoint> ResultsGrid:= Geometries/Base_grid_1km 
+	unit<ipoint> ResultsGrid:= Geography/Base_grid_1km 
 	{
 		attribute<ResultsPoints> rp_id:= invert(ResultsPoints/grid_domain_rel);
 		attribute<NodeSet> 		 NodeRel:= ResultsPoints/NodeRel[rp_id];

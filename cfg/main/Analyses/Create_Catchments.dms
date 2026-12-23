@@ -3,10 +3,10 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 	unit<uint32> country_sep_units := geos_split_polygon(Countries/Geometry), descr = "separated polygons that entail a country.";
 	unit<uint32> EU_sep_units      := geos_split_polygon(EU/Geometry), descr = "separated polygons that entail the EU.";
 	unit<uint32> EUplus_sep_units  := geos_split_polygon(EUplus/Geometry), descr = "separated polygons that entail the EU, Norway and Switzerland.";
-	unit<uint32> Benelux_sep_units := geos_split_polygon(Benelux/Geometry), descr = "separated polygons that entail the Benelux.";
-	unit<uint32> Baltics_sep_units := geos_split_polygon(Baltics/Geometry), descr = "separated polygons that entail the Baltics.";
+	//unit<uint32> Benelux_sep_units := geos_split_polygon(Benelux/Geometry), descr = "separated polygons that entail the Benelux.";
+	//unit<uint32> Baltics_sep_units := geos_split_polygon(Baltics/Geometry), descr = "separated polygons that entail the Baltics.";
 	
-	unit<uint32> AllSettlements    := Settlements_v4;
+	unit<uint32> AllSettlements    := Settlements_v5;
 	
 	container get_catchments_m15_a:= Prepare_Catchments_T(Establish_Settlement_Hierarchies/Hierarchies_ReadOnly
 			, NetworkSetup/Base_Analysis/NetwerkSpec/OrgDomain, EUplus, EUplus_sep_units
@@ -32,6 +32,7 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 			, NetworkSetup/Base_Analysis/NetwerkSpec/OrgDomain, Countries, country_sep_units
 			, NetworkRef, 'L_15m_d', 0f, FALSE
 		);
+/*	
 	container get_catchments_m15_a_benelux:= Prepare_Catchments_T(Establish_Settlement_Hierarchies_Benelux/Hierarchies_ReadOnly
 			, NetworkSetup/Base_Analysis/NetwerkSpec/OrgDomain, Benelux, Benelux_sep_units
 			, NetworkRef, 'L_15m_a', 0f, TRUE, 'Benelux_rel'
@@ -40,6 +41,7 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 			, NetworkSetup/Base_Analysis/NetwerkSpec/OrgDomain, Baltics, Baltics_sep_units
 			, NetworkRef, 'L_15m_a', 0f, TRUE, 'Baltics_rel'
 		);		
+*/
 	
 	Template Prepare_Catchments_T 
 	{
@@ -124,7 +126,7 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 		{
 			parameter<inCountries> inCountry;
 			///
-			parameter<bool>        Use_Grav_spec := False;
+			parameter<bool>        Use_Grav_spec := True;
 			parameter<bool>        Single_Centroid:= False;
 			
 			unit<uint32> sep_Country_Units := select_with_org_rel(in_sep_units/polygon_rel = inCountry) 
@@ -490,13 +492,11 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 							attribute<float32>                dist                    := dist(centroid, not_exclaves/centroid[closest_main])[float32];
 						}
 						
-						unit<uint32> not_exclaves:= select_with_org_rel(!exclave && !drop) 
+						unit<uint32> not_exclaves:= select_with_org_rel(!exclave && !drop && !doesnot_contain_centre), descr = "catchments that exclaves can be linked to. These need to have a centre."
 						{
-							//attribute<BaseProjection> outline (arc):= Geometry[org_rel];
 							attribute<BaseProjection> rnd_point := point_xy(rnd_uniform(0, ., range(float64, 0d, 10d)), rnd_uniform(10, ., range(float64, 0d, 10d)), BaseProjection);
 							attribute<BaseProjection> centroid  := split_proto_catchments/centroid[org_rel] + rnd_point;
 						}
-						
 						unit<uint32> spc_conn_matrix:= polygon_connectivity(Geometry[BaseProjection_ip]) 
 						{
 							attribute<bool>     cfua        := fua[first_rel] || fua[second_rel];
@@ -547,7 +547,7 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 			parameter<string> filepath:= '%LocalDataProjDir%/Settlement_Catchments/'+ModelParameters/StudyArea+'/'+settlements_refname+'/'+(FUA_exclusion ? 'without_fua_territory/' : 'with_fua_territory/')
 				+asItemName(threshold_sel_string)+'_pop'+string(minPop / 1000f)+'/'+inCountries/ZoneId[inCountry];
 			
-			parameter<bool> store_catchment:= true, ExplicitSuppliers = "all_catchments;";
+			parameter<bool> store_catchment:= true, ExplicitSuppliers = "all_catchments;local_centres;";
 			
 			unit<uint32> all_catchments:= cleaned_catchments
 			, DialogData = "poly"
@@ -565,6 +565,17 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 				//attribute<float32>       med_t:= rth_element(tt, 0.5f, dependent)[Values];
 				//attribute<float32>       max_t:= max(tt, dependent)[Values];
 				//attribute<float32>       mw_t:= (sum(OriginPoints/Pop * tt, dependent) / sum(OriginPoints/Pop, dependent))[Values];
+			}
+			unit<uint32> local_centres := Country_Settlements
+				, StorageName = "= filepath+'_local_centres.shp'"
+				, StorageType = "gdalwrite.vect"
+				, Descr       = "Local centres used to create the catchments in this run (outside FUAs when FUA_exclusion is on)"
+			{
+				attribute<BaseProjection> Geometry  := Country_Settlements/Geometry;
+				attribute<string>         Label     := Country_Settlements/Label;
+				attribute<float32>        Pop       := Country_Settlements/Pop;
+				attribute<string>         CNTR_CODE := const(inCountries/ZoneId[inCountry], ., string);
+				attribute<string>         Catchment := makedefined(all_catchments/Label[Catchment_Id], '');
 			}
 			unit<uint32> all_catchments_readonly 
 			: StorageName = "= propvalue(all_catchments, 'StorageName')"
