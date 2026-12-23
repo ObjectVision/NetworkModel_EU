@@ -8,12 +8,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FUNCS = ["LINEAR", "LOGISTIC"]
 # display order matches the existing deck
 ORDER = ["Netherlands",
-         "Luxembourg", "Estonia", "Latvia", "Slovenia", "Lithuania", "Ireland", "Norway", "Denmark", "Austria", "Portugal", "Czechia", "Belgium", "Poland_sweep", "Hungary", "Finland",
-         "France", "Italy", "Sweden", "Poland",
+         "Luxembourg", "Estonia", "Latvia", "Slovenia", "Lithuania", "Croatia", "Ireland", "Norway", "Denmark", "Bulgaria", "Austria", "Portugal", "Czechia", "Belgium", "Poland_sweep", "Hungary", "Finland",
+         "France", "Italy", "Sweden", "Poland", "Romania", "Spain",
          "FR1", "FRB", "FRC", "FRD", "FRE", "FRF", "FRG", "FRH",
          "FRI", "FRJ", "FRK", "FRL", "FRM", "ITC", "ITF", "ITG", "ITH", "ITI",
          "SE1", "SE2", "SE3",
-         "PL2", "PL4", "PL5", "PL6", "PL7", "PL8", "PL9"]
+         "PL2", "PL4", "PL5", "PL6", "PL7", "PL8", "PL9",
+         "RO1", "RO2", "RO3", "RO4",
+         "ES1", "ES2", "ES3", "ES4", "ES5", "ES6"]
 NICE = {
     "Netherlands": ("NETHERLANDS", "Netherlands"),
     "Luxembourg": ("LUXEMBOURG", "Luxembourg"),
@@ -63,6 +65,20 @@ NICE = {
     "PL7": ("POLAND · PL7", "Centralny"),
     "PL8": ("POLAND · PL8", "Wschodni"),
     "PL9": ("POLAND · PL9", "Mazowiecki"),
+    "Croatia": ("CROATIA", "Croatia"),
+    "Bulgaria": ("BULGARIA", "Bulgaria"),
+    "Romania": ("ROMANIA · 4 NUTS-1 AGGREGATED", "Romania"),
+    "Spain": ("SPAIN · 6 NUTS-1 AGGREGATED, WITHOUT THE CANARY ISLANDS", "Spain"),
+    "RO1": ("ROMANIA · RO1", "Macroregiunea Unu"),
+    "RO2": ("ROMANIA · RO2", "Macroregiunea Doi"),
+    "RO3": ("ROMANIA · RO3", "Macroregiunea Trei"),
+    "RO4": ("ROMANIA · RO4", "Macroregiunea Patru"),
+    "ES1": ("SPAIN · ES1", "Noroeste"),
+    "ES2": ("SPAIN · ES2", "Noreste"),
+    "ES3": ("SPAIN · ES3", "Comunidad de Madrid"),
+    "ES4": ("SPAIN · ES4", "Centro"),
+    "ES5": ("SPAIN · ES5", "Este"),
+    "ES6": ("SPAIN · ES6", "Sur"),
 }
 
 FLT = r"([-+]?[\d.]+(?:[eE][-+]?\d+)?)"
@@ -79,6 +95,8 @@ AGGREGATES = {
     "Italy": ["ITC", "ITF", "ITG", "ITH", "ITI"],
     "Sweden": ["SE1", "SE2", "SE3"],
     "Poland": ["PL2", "PL4", "PL5", "PL6", "PL7", "PL8", "PL9"],
+    "Romania": ["RO1", "RO2", "RO3", "RO4"],
+    "Spain": ["ES1", "ES2", "ES3", "ES4", "ES5", "ES6"],
 }
 
 
