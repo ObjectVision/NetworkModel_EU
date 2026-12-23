@@ -376,8 +376,12 @@ container Locations : using = "geography;units"
 			// implausible. It replaces the ESPON 2021 point shapefile (12,991 pharmacies,
 			// read through CountryDataShpT until 10 Sep 2026); the June 2026 unchecked
 			// parquet is kept beside it as ita_pharmacies_20260622_unchecked.parquet.
-			// Hungary (same delivery): 3,094 pharmacies, geocoded by the OECD from a
-			// coordinate-less source; records starting with "DR." removed (accuracy 76% → 90%).
+			// Hungary: geocoded by the OECD from a coordinate-less source. The file of the
+			// same delivery (3,094 rows, of which 367 shared their coordinates with another
+			// row) is kept beside it as hun_pharmacies_20260907.parquet. The OECD replaced it
+			// on 23 Dec 2026 after re-cleaning: closed pharmacies and duplicates removed,
+			// branches added; 3,210 points (2,317 pharmacies, 802 branches, 91 hospital
+			// pharmacies that serve the public), 22 of which share their coordinates.
 			// Bulgaria (3,042), Croatia (1,075), Romania (9,168) and Spain (23,304): put in
 			// the OECD project folder on 18 Dec 2026 (metadata v202612); a copy of that
 			// folder reached Object Vision on 22 Dec 2026. Where the address could not be
@@ -388,6 +392,9 @@ container Locations : using = "geography;units"
 			// project, no facility-level data published, results carry the PGEU disclaimer.
 			// Spain and Romania are run per NUTS-1 region (ES1..ES6, RO1..RO4); the Canary
 			// Islands (ES7) lie outside the population grid and are not run.
+			// Norway: version 2.0 from the same OECD folder (18 Dec 2026) replaces the June
+			// 2026 file, which is kept beside it as nor_pharmacies_20260622.parquet. It has the
+			// same 1,069 pharmacies; 17 have other coordinates, most within 500 m, one 2.6 km.
 			attribute<string> FileName   := '%NetworkModelDataDir%/Locations/pharmacies/'+Code+'_pharmacies.parquet';
 			attribute<string> Calculator := 'CountryDataT("'+FileName+'")';
 			container V := for_each_nedv(Name, string(ID(.))+'[..]', void, .);
