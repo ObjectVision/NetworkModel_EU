@@ -346,9 +346,7 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 			}
 			
 			attribute<Country_Settlements> dependent (Add_Unconnected_Grids/all_grids) := #Country_Settlements > 0 ? Add_Unconnected_Grids/all_grids/dependent_point : 0;
-		
-			container results_choice:= cleanup_catchments/iterative_cleaning/lastIter/nextValue; //cleanup_catchments/init; //
-		
+
 			container cleanup_catchments 
 			{	
 				parameter<bool> Abs_Size_filter:= true;
@@ -415,7 +413,20 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 				container nextValue 
 				{
 					attribute<split_proto_catchments> spc_id (Add_Unconnected_Grids/all_grids):= point_in_polygon(Add_Unconnected_Grids/all_grids/geometry, split_proto_catchments/Geometry);
-					
+					// cells of parts that can receive exclaves (not exclave, not dropped, with a centre)
+					unit<uint32> main_cells := select_with_org_rel(makedefined(isdefined(split_proto_catchments/ne_rel[spc_id]), false))
+					{
+						attribute<BaseProjection>         geometry := Add_Unconnected_Grids/all_grids/geometry[org_rel];
+						attribute<split_proto_catchments> part     := spc_id[org_rel];
+					}
+					// cells of exclaves, each with its nearest main cell
+					unit<uint32> exclave_cells := select_with_org_rel(makedefined(split_proto_catchments/exclave[spc_id], false))
+					{
+						attribute<BaseProjection>         geometry := Add_Unconnected_Grids/all_grids/geometry[org_rel];
+						attribute<split_proto_catchments> part     := spc_id[org_rel];
+						attribute<main_cells>             nearest  := connect(main_cells/geometry, geometry);
+						attribute<float64>                d        := dist(geometry, main_cells/geometry[nearest]);
+					}
 					// double step because bg_ split operator presently fills holes with separate polygons
 					unit<uint32> initial_split_proto_catchments := bg_split_polygon(currValue/proto_catchments/Geometry) 
 					{
@@ -441,6 +452,7 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 						attribute<bool>            only_prior_neighbours  := all(spc_conn_matrix/prior_rel, spc_conn_matrix/first_rel) && all(spc_conn_matrix/prior_rel, spc_conn_matrix/second_rel);												  
 						// NEW: only touches parts of its own former catchment, none of which has a centre
 						attribute<bool>            isolated_prior         := only_prior_neighbours && !no_neighbours && !nb_has_centre;
+						attribute<not_exclaves>    ne_rel 				  := invert(not_exclaves/org_rel);
 
 						// NEW: does any neighbour contain a centre?
 						attribute<bool> nb_has_centre         := any(!doesnot_contain_centre[spc_conn_matrix/second_rel], spc_conn_matrix/first_rel)
@@ -487,9 +499,13 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 						unit<uint32> exclaves:= select_with_org_rel(exclave) 
 						{
 							attribute<BaseProjection>         centroid                := split_proto_catchments/centroid[org_rel];
+							// NEW: nearest pair of cells (exclave cell -> main cell)
+							attribute<exclave_cells>          best_cell               := min_index(exclave_cells/d, exclave_cells/part)[org_rel];
+							attribute<split_proto_catchments> closest_by_cells        := main_cells/part[exclave_cells/nearest[best_cell]];
+							// old: nearest largest centre, kept as fallback for exclaves without a cell centre inside them
 							attribute<not_exclaves>           closest_main            := connect(not_exclaves/centroid, centroid);
-							attribute<split_proto_catchments> closest_proto_catchment := not_exclaves/org_rel[closest_main];
-							attribute<float32>                dist                    := dist(centroid, not_exclaves/centroid[closest_main])[float32];
+							attribute<split_proto_catchments> closest_proto_catchment := makedefined(closest_by_cells, not_exclaves/org_rel[closest_main]);
+							attribute<float32>                dist                    := makedefined(exclave_cells/d[best_cell], dist(centroid, not_exclaves/centroid[closest_main]))[float32];
 						}
 						
 						unit<uint32> not_exclaves:= select_with_org_rel(!exclave && !drop && !doesnot_contain_centre), descr = "catchments that exclaves can be linked to. These need to have a centre."
@@ -532,15 +548,51 @@ Container Create_Catchments: using = "Settlement_Hierarchies;SourceData;" {
 					}
 				}
 			}
+			container results_choice:= cleanup_catchments/iterative_cleaning/lastIter/nextValue; //cleanup_catchments/init; //
+			container final_sweep: descr = "Assign every catchment without a local centre that survives the iterative cleaning to the catchment of the nearest grid cell that belongs to a catchment with a centre"
+			{
+				unit<uint32> pc := results_choice/proto_catchments;
+
+				attribute<pc>   cell_pc   (Add_Unconnected_Grids/all_grids) := point_in_polygon(Add_Unconnected_Grids/all_grids/geometry, pc/Geometry);
+				attribute<bool> centreless (pc)                             := pc/settlements = 0;
+				parameter<uint32> n_centreless                              := sum(uint32(centreless));
+
+				// cells of catchments with a centre (destinations) and of centre-less catchments (to be reassigned)
+				unit<uint32> main_cells := select_with_org_rel(makedefined(!centreless[cell_pc], false))
+				{
+					attribute<BaseProjection> geometry := Add_Unconnected_Grids/all_grids/geometry[org_rel];
+					attribute<pc>             part     := cell_pc[org_rel];
+				}
+				unit<uint32> orphan_cells := select_with_org_rel(makedefined(centreless[cell_pc], false))
+				{
+					attribute<BaseProjection> geometry := Add_Unconnected_Grids/all_grids/geometry[org_rel];
+					attribute<pc>             part     := cell_pc[org_rel];
+					attribute<main_cells>     nearest  := connect(main_cells/geometry, geometry);
+					attribute<float64>        d        := dist(geometry, main_cells/geometry[nearest]);
+				}
+
+				attribute<orphan_cells> best_cell (pc) := min_index(orphan_cells/d, orphan_cells/part);
+				// fallback for centre-less catchments without any cell centre inside: nearest main cell to their centroid
+				attribute<pc> target_by_centroid (pc) := main_cells/part[connect(main_cells/geometry, centroid_or_mid(pc/Geometry))];
+				attribute<pc> target (pc) := centreless
+					? makedefined(main_cells/part[orphan_cells/nearest[best_cell]], target_by_centroid)
+					: id(pc);
+
+				unit<uint32> swept := unique(target)
+				{
+					attribute<.>              rel (pc)        := rlookup(target, values);
+					attribute<BaseProjection> geometry (poly) := geos_union_polygon(pc/Geometry, rel);
+					attribute<bool>           fua             := any(pc/fua, rel);
+				}
+			}
 			attribute<cleaned_catchments> cs_id (Add_Unconnected_Grids/all_grids) := point_in_polygon(Add_Unconnected_Grids/all_grids/Geometry, cleaned_catchments/poly);
 			attribute<cleaned_catchments> Catchment_Id      (Country_Settlements) := point_in_polygon(Country_Settlements/Geometry, cleaned_catchments/poly);
 			
-			unit<uint32> cleaned_catchments := union_unit(results_choice/proto_catchments, cleanup_catchments/init/fua_catchments ) 
+			unit<uint32> cleaned_catchments := union_unit(final_sweep/swept, cleanup_catchments/init/fua_catchments) 
 			{
-				attribute<BaseProjection>       poly (poly)        := union_data(., results_choice/proto_catchments/geometry, cleanup_catchments/init/fua_catchments/poly);
-				attribute<bool>                 fua                := union_data(., results_choice/proto_catchments/fua, cleanup_catchments/init/fua_catchments/fua);
-				//attribute<bool>               exclv              := union_data(., results_choice/proto_catchments/exclv, const(false, cleanup_catchments/init/fua_catchments, bool));
-				attribute<Country_Settlements>  biggest_settlement := max_index(Country_Settlements/Pop, Catchment_Id);
+				attribute<BaseProjection> poly (poly) := union_data(., final_sweep/swept/geometry, cleanup_catchments/init/fua_catchments/poly);
+				attribute<bool>           fua         := union_data(., final_sweep/swept/fua, cleanup_catchments/init/fua_catchments/fua);
+				attribute<Country_Settlements> biggest_settlement := max_index(Country_Settlements/Pop, Catchment_Id);
 			}
 			
 			parameter<string> settlements_refname:= inSettlements/refname;

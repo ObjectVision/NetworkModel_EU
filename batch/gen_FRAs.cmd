@@ -8,7 +8,7 @@ for %%c in (%countrylist%) do (
 	
 	echo %%c
 
-	rem C:\%pf%\ObjectVision\%geodmsversion%\GeoDmsRun.exe %config%\main.dms /Analyses/Create_Catchments/get_catchments_m10_d/Country_Catchments/%%c/store_catchment
+	C:\%pf%\ObjectVision\%geodmsversion%\GeoDmsRun.exe %config%\main.dms /Analyses/Create_Catchments/get_catchments_m10_d/Country_Catchments/%%c/store_catchment
 
 	C:\%pf%\ObjectVision\%geodmsversion%\GeoDmsRun.exe %config%\main.dms /Analyses/Functional_Rural_Areas/gen_eu_dom_10m/iterate_by_Memberstates/%%c/ResultsByVariant/button/runAll
 
