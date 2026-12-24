@@ -7,9 +7,10 @@
 # Areas are named as in the logs (the direct Poland sweep, "Poland_sweep" in the deck, is
 # "Poland"; the sum of its regions is the group "Poland").
 #
-# Rows of logs/pin_<area>_<FUNC>.log that deck_data.json does not hold yet are merged in (and
-# the country sums rebuilt from them), so a second pass of pin_cross.jl continues from the
-# first even before build_deck_data.py has been run again.
+# Rows of logs/pin_<area>_<FUNC>.log (and of a second round in logs/pin_round2/, pin_logs.py)
+# that deck_data.json does not hold yet are merged in (and the country sums rebuilt from them),
+# so a second pass of pin_cross.jl continues from the first even before build_deck_data.py has
+# been run again.
 #
 # Usage: python doc/cross_pin_tasks.py            writes doc/cross_pin_tasks.tsv and prints the
 #                                                   current bracket of every crossing
@@ -19,6 +20,7 @@ sys.path.insert(0, HERE)
 import frontier_metrics as fm
 _stdout = sys.stdout                       # frontier_metrics and build_deck_data both rewrap stdout
 import build_deck_data as bdd
+import pin_logs
 
 ROOT = os.path.dirname(HERE)
 DEST = os.path.join(HERE, "cross_pin_tasks.tsv")
@@ -34,14 +36,12 @@ def merged_entries():
     added = 0
     for e in regions:
         for fn, fd in e["func"].items():
-            p = os.path.join(ROOT, "logs", f"pin_{logname(e['region'])}_{fn}.log")
-            if not os.path.exists(p):
-                continue
-            _, prow, _ = bdd.parse(p)
-            have = {round(r["w"], 9) for r in fd["rows"]}
-            new = [r for r in prow if round(r["w"], 9) not in have]
-            fd["rows"] = sorted(fd["rows"] + new, key=lambda r: r["w"])
-            added += len(new)
+            for p in pin_logs.pin_log_paths("pin", logname(e["region"]), fn):   # every round, first round first
+                _, prow, _ = bdd.parse(p)
+                have = {round(r["w"], 9) for r in fd["rows"]}
+                new = [r for r in prow if round(r["w"], 9) not in have]
+                fd["rows"] = sorted(fd["rows"] + new, key=lambda r: r["w"])
+                added += len(new)
     by = {e["region"]: e for e in regions}
     aggs = []
     for name, parts in bdd.AGGREGATES.items():

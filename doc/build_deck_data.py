@@ -2,6 +2,7 @@
 # Captures, per region x {LINEAR,LOGISTIC}: baseline (cells,cost,mean_t),
 # the Combined-sweep Pareto rows, and the S1/S2 scenario summary.
 import os, re, glob, json, io, sys, math, csv
+import pin_logs
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -411,10 +412,10 @@ def main():
                               key=lambda r: r["w"])
             # A pin run (pin_cross.jl, logs/pin_<reg>_<FN>.log) solves the LP around the crossing
             # of the diagonal with the frontier (the cross-λ); its rows join the frontier at the
-            # w's not yet present. A pin log older than the sweep belongs to an earlier sweep and
-            # is skipped. frontier_metrics.py reads its summary from the same log.
-            pp = os.path.join(ROOT, "logs", f"pin_{logreg}_{fn}.log")
-            if os.path.exists(pp):
+            # w's not yet present, first round first (pin_logs.py: a second round is in
+            # logs/pin_round2/). A pin log older than the sweep belongs to an earlier sweep and
+            # is skipped. frontier_metrics.py reads its summary from the same logs.
+            for pp in pin_logs.pin_log_paths("pin", logreg, fn):
                 if os.path.getmtime(pp) > os.path.getmtime(p):
                     _, prows, _ = parse(pp)
                     have = {round(r["w"], 9) for r in rows}

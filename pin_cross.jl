@@ -39,6 +39,7 @@
 #                                doc/build_deck_data.py merges into the area's frontier, like
 #                                the tail_ logs), then the pin summary of the area's own crossing
 #   pingroup_<group>_<FUNC>.log  the country's rows (sums of its regions) and its pin summary
+#   A second round for a country (PIN_GROUP_ONLY=1) goes to PIN_OUT_DIR=logs/pin_round2.
 #   NewPharmacies/<area>/lambda_sweep/<FUNC>/w=<w>/   arrows of every new row, as the sweep writes them
 # stdout is the progress log; its last line is "pin run complete", or "pin run failed: <areas>"
 # (exit code 1) when an area or the group ended with an error; such an area's log then ends in
@@ -91,6 +92,14 @@ log_tol(λ) = 1.0 + 0.01 * λ
 const PIN_TASKS      = get(ENV, "PIN_TASKS", joinpath(@__DIR__, "doc", "cross_pin_tasks.tsv"))
 const PIN_OUT_DIR    = get(ENV, "PIN_OUT_DIR", joinpath(@__DIR__, "logs"))
 const PIN_WRITE_ARROWS = get(ENV, "PIN_WRITE_ARROWS", "1") == "1"
+# A second round for a country (PIN_GROUP_ONLY=1, with PIN_GROUP) pins only the country's front;
+# the regions' own fronts keep the first round's pins. A new solve at a w that only one region
+# has would change the deck's interpolation of that region at the w's around it, and with it
+# the country's S1, S2 and diagonal: after the first round the crossings of three countries
+# moved just outside their pinned pair that way. The group's own solves are at w's that every
+# region gets, so the deck sums them without interpolating. Write a second round to its own
+# PIN_OUT_DIR, logs/pin_round2 (doc/pin_logs.py), so the first round's logs stay.
+const PIN_GROUP_ONLY = get(ENV, "PIN_GROUP_ONLY", "0") == "1"
 # HiGHS's own simplex log; off by default because threads interleave it.
 const PIN_HIGHS_OUTPUT = get(ENV, "PIN_HIGHS_OUTPUT", "0") == "1"
 # The sweep's grid (lambda_sweep_simplex.jl: 1-2-5 per decade from 1e-4).
@@ -419,6 +428,7 @@ function write_area_log(a::PinArea, group, done)
     open(tmp, "w") do io
         println(io, "Cross pin: $(a.name) ($travel_func_name), pin_cross.jl, $(Dates.format(now(), "yyyy-mm-dd HH:MM"))")
         group === nothing || println(io, "Group: $group (the area's rows include the group's solves)")
+        PIN_GROUP_ONLY && println(io, "Group only (PIN_GROUP_ONLY): this run pinned only the group's front; the area's own front is not pinned here")
         println(io, "Stop rule: w ratio <= $PIN_W_RATIO, neighbours, or $PIN_MAX_SOLVES solves")
         println(io, "Status: $(a.status)")
         println(io, "Walk over the sweep grid, LP only (check against the logged LP objective):")
@@ -447,6 +457,7 @@ function write_group_log(name, f::PinFront, members, done)
     open(path * ".tmp", "w") do io
         println(io, "Cross pin group: $name ($travel_func_name), sum of $(join(members, ' ')), pin_cross.jl, $(Dates.format(now(), "yyyy-mm-dd HH:MM"))")
         println(io, "Stop rule: w ratio <= $PIN_W_RATIO, neighbours, or $PIN_MAX_SOLVES solves")
+        PIN_GROUP_ONLY && println(io, "Group only (PIN_GROUP_ONLY): the regions' own fronts were not pinned in this run")
         println(io)
         println(io, "Group rows (sums over the regions at w's every region solved):")
         println(io, rpad("w", 12), rpad("lambda", 14), rpad("sum_y", 14), rpad("relax", 18), rpad("n_open", 10), rpad("multi", 18), "LP values")
@@ -496,12 +507,14 @@ end
 function main()
     pin_area = get(ENV, "PIN_AREA", ""); pin_group = get(ENV, "PIN_GROUP", "")
     isempty(pin_area) == isempty(pin_group) && error("set exactly one of PIN_AREA and PIN_GROUP")
+    PIN_GROUP_ONLY && isempty(pin_group) && error("PIN_GROUP_ONLY=1 needs PIN_GROUP")
     fronts, groups = read_tasks(PIN_TASKS, travel_func_name)
     members = isempty(pin_group) ? [pin_area] : groups[pin_group].members
     mkpath(PIN_OUT_DIR)
     plog("pin_cross.jl $travel_func_name: $(isempty(pin_group) ? "area $pin_area" : "group $pin_group = $(join(members, ' '))"), ",
          "$(Threads.nthreads()) threads, stop at w ratio <= $PIN_W_RATIO or neighbours or $PIN_MAX_SOLVES solves, ",
-         "LP time limit $(LP_TIME_LIMIT) s, tasks $PIN_TASKS")
+         "LP time limit $(LP_TIME_LIMIT) s, tasks $PIN_TASKS",
+         PIN_GROUP_ONLY ? ", only the group's front (PIN_GROUP_ONLY), logs in $PIN_OUT_DIR" : "")
     areas = PinArea[]
     for m in members
         haskey(fronts, m) || error("$m: no front in $PIN_TASKS for $travel_func_name")
@@ -523,15 +536,17 @@ function main()
     gfront === nothing || (next_w!(gfront, nothing); gfront.stop = "")
     each_area(areas) do a
         lows = Float64[]
-        a.front.pair === nothing || push!(lows, a.front.pair[1].w)
+        PIN_GROUP_ONLY || a.front.pair === nothing || push!(lows, a.front.pair[1].w)
         gfront === nothing || gfront.pair === nothing || push!(lows, gfront.pair[1].w)
         w_end = isempty(lows) ? SWEEP_GRID[1] : minimum(lows)
         walk!(a, w_end)
         write_area_log(a, isempty(pin_group) ? nothing : pin_group, false)
     end
 
-    # each area's own crossing
-    each_area(areas) do a
+    # each area's own crossing (not in a group-only round: its summary then says stop group_only,
+    # and doc/frontier_metrics.py keeps the first round's summary of the area)
+    PIN_GROUP_ONLY && foreach(a -> (a.front.stop = "group_only"), areas)
+    PIN_GROUP_ONLY || each_area(areas) do a
         f = a.front
         while (w = next_w!(f, r -> refresh!(a, r))) !== nothing
             P, Q = f.pair

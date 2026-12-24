@@ -20,7 +20,8 @@
 # LP frontier between them. When P and Q are neighbours on the LP frontier that is exactly
 # the λ at the crossing; otherwise the true λ lies between their own λ's (lambda_band).
 # pin_cross.jl narrows P and Q around every crossing and confirms neighbours where it can;
-# its logs (logs/pin_<area>_<FUNC>.log, logs/pingroup_<country>_<FUNC>.log) set lambda_exact.
+# its logs (logs/pin_<area>_<FUNC>.log, logs/pingroup_<country>_<FUNC>.log, and a second round
+# in logs/pin_round2/, see pin_logs.py) set lambda_exact.
 # For a country summed from its NUTS-1 regions only the w's every region solved count for P
 # and Q (the deck interpolates the regions at the other w's). lambda_cross_interp keeps the
 # earlier rule: w interpolated linearly between the two frontier points around the crossing.
@@ -29,6 +30,7 @@
 #
 # Writes doc/frontier_metrics_interp1.json (+ .csv) and prints a table.
 import os, json, csv, sys, io
+import pin_logs
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -139,15 +141,19 @@ def lambda_tie(P, Q):
     return (Q["relax"] - P["relax"]) / (P["sum_y"] - Q["sum_y"])
 
 
-LOGS = os.path.join(ROOT, "logs")
-
-
 def pin_summary(name, fn, group=False):
     """The pin summary of logs/pin_<name>_<FUNC>.log (an area's own crossing) or
-    logs/pingroup_<name>_<FUNC>.log (a country's): P and Q's w, lambda_tie, neighbours."""
-    p = os.path.join(LOGS, f"{'pingroup' if group else 'pin'}_{name}_{fn}.log")
-    if not os.path.exists(p):
-        return None
+    logs/pingroup_<name>_<FUNC>.log (a country's): P and Q's w, lambda_tie, neighbours. Of
+    several rounds (pin_logs.py) the latest that pinned this front counts; a group-only round
+    (stop group_only) did not pin the areas' own fronts."""
+    for p in reversed(pin_logs.pin_log_paths("pingroup" if group else "pin", name, fn)):
+        d = pin_summary_of(p)
+        if d and not d.get("stop", "").startswith("group_only"):
+            return d
+    return None
+
+
+def pin_summary_of(p):
     t = open(p, encoding="utf-8", errors="replace").read()
     i = t.rfind("Cross pin summary")
     if i < 0 or "pin status: done" not in t[i:]:
