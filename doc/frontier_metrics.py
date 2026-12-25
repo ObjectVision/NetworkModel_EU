@@ -141,12 +141,13 @@ def lambda_tie(P, Q):
     return (Q["relax"] - P["relax"]) / (P["sum_y"] - Q["sum_y"])
 
 
-def pin_summary(name, fn, group=False):
+def pin_summary(name, fn, group=False, members=None):
     """The pin summary of logs/pin_<name>_<FUNC>.log (an area's own crossing) or
-    logs/pingroup_<name>_<FUNC>.log (a country's): P and Q's w, lambda_tie, neighbours. Of
-    several rounds (pin_logs.py) the latest that pinned this front counts; a group-only round
-    (stop group_only) did not pin the areas' own fronts."""
-    for p in reversed(pin_logs.pin_log_paths("pingroup" if group else "pin", name, fn)):
+    logs/pingroup_<name>_<FUNC>.log (a country's, of the regions in members): P and Q's w,
+    lambda_tie, neighbours. Of several rounds (pin_logs.py) the latest that pinned this front
+    counts; a group-only round (stop group_only) did not pin the areas' own fronts. A log
+    older than its sweep log belongs to an earlier frontier and is left out."""
+    for p in reversed(pin_logs.current_pin_log_paths("pingroup" if group else "pin", name, fn, members)):
         d = pin_summary_of(p)
         if d and not d.get("stop", "").startswith("group_only"):
             return d
@@ -242,7 +243,7 @@ def lp_rows_of(e, by, fn):
 
 def pin_of(e, fn):
     if e.get("aggregated_from"):
-        return pin_summary(e["region"], fn, group=True)
+        return pin_summary(e["region"], fn, group=True, members=e["aggregated_from"])
     return pin_summary("Poland" if e["region"] == "Poland_sweep" else e["region"], fn)
 
 

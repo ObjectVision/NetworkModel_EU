@@ -36,7 +36,7 @@ def merged_entries():
     added = 0
     for e in regions:
         for fn, fd in e["func"].items():
-            for p in pin_logs.pin_log_paths("pin", logname(e["region"]), fn):   # every round, first round first
+            for p in pin_logs.current_pin_log_paths("pin", logname(e["region"]), fn):   # every round, first round first
                 _, prow, _ = bdd.parse(p)
                 have = {round(r["w"], 9) for r in fd["rows"]}
                 new = [r for r in prow if round(r["w"], 9) not in have]

@@ -14,3 +14,15 @@ def pin_log_paths(kind, name, fn):
     "pingroup" (a country summed from its NUTS-1 regions)."""
     paths = (os.path.join(d, f"{kind}_{name}_{fn}.log") for d in PIN_LOG_DIRS)
     return [p for p in paths if os.path.exists(p)]
+
+
+def current_pin_log_paths(kind, name, fn, members=None):
+    """pin_log_paths without the logs that are older than the sweep they pinned: the area's
+    own logs/sweep_<name>_<FUNC>.log, or for a group the newest sweep log of its regions
+    (members). A sweep run again after the pin run has a new frontier, so the pin log's rows
+    and summary belong to the old one; doc/build_deck_data.py skips such a log too (with a
+    warning). cross_pin_tasks.py and frontier_metrics.py use this, so the next pin round and
+    the summary rest on the rows that deck_data.json holds."""
+    sweeps = [os.path.join(ROOT, "logs", f"sweep_{m}_{fn}.log") for m in (members or [name])]
+    t = max((os.path.getmtime(s) for s in sweeps if os.path.exists(s)), default=0.0)
+    return [p for p in pin_log_paths(kind, name, fn) if os.path.getmtime(p) > t]
