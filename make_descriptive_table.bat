@@ -25,7 +25,10 @@ if "%GEODMS_EXE%"=="" set "GEODMS_EXE=C:\Program Files\ObjectVision\GeoDms21.0.0
 if "%CFG%"==""        set "CFG=%~dp0cfg\main.dms"
 if "%LOG_DIR%"==""    set "LOG_DIR=%~dp0logs"
 if "%OUT_DIR%"==""    set "OUT_DIR=C:\LocalData\networkmodel_eu\Pharmacies_Descriptives"
-set "ITEM=/Analyses/Pharmacies/Descriptives/Table"
+REM Table writes the row of the study area; CellTable writes one row per pharmacy cell into
+REM the subfolder cells, from which collect_descriptives.jl pools the NUTS1 regions of Romania
+REM and Spain into a country row.
+set "ITEMS=/Analyses/Pharmacies/Descriptives/Table /Analyses/Pharmacies/Descriptives/CellTable"
 
 REM Study areas: the 18 enum countries that now have a pharmacy parquet (Finland
 REM excluded, issue #44) + the NUTS1 regions of FR / IT / SE for the within-country
@@ -35,7 +38,8 @@ if "%~1"=="" (
     REM population-client config its failure mode is a HANG, not a fast error.
     REM Romania and Spain, OECD delivery of 18 Dec 2026, only per NUTS1 region: they are
     REM run that way, and Spain as a country would include the Canary Islands, which lie
-    REM outside the population grid.
+    REM outside the population grid. collect_descriptives.jl gives both a country row by pooling
+    REM the pharmacy cells of their regions.
     set "STUDY_AREAS=Austria Belgium Bulgaria Croatia Czechia Denmark Estonia Finland France Hungary Ireland Italy Lithuania Luxembourg Latvia Netherlands Norway Poland Portugal Slovenia Sweden FR1 FRB FRC FRD FRE FRF FRG FRH FRI FRJ FRK FRL FRM ITC ITF ITG ITH ITI SE1 SE2 SE3 PL2 PL4 PL5 PL6 PL7 PL8 PL9 RO1 RO2 RO3 RO4 ES1 ES2 ES3 ES4 ES5 ES6"
 ) else (
     set "STUDY_AREAS=%*"
@@ -44,13 +48,14 @@ if "%~1"=="" (
 if not exist "%GEODMS_EXE%" ( echo [ERROR] GeoDmsRun not found at "%GEODMS_EXE%". & exit /b 2 )
 if not exist "%CFG%"        ( echo [ERROR] Config not found at "%CFG%".        & exit /b 2 )
 if not exist "%LOG_DIR%" mkdir "%LOG_DIR%"
+if not exist "%OUT_DIR%\cells" mkdir "%OUT_DIR%\cells"
 
 set "OVERALL_RC=0"
 for %%A in (%STUDY_AREAS%) do (
     set "STUDY_AREA=%%A"
     set "LOG_FILE=%LOG_DIR%\descr_%%A.log"
     echo  -- %%A  ^(log: !LOG_FILE!^)
-    "%GEODMS_EXE%" /L"!LOG_FILE!" "%CFG%" "%ITEM%"
+    "%GEODMS_EXE%" /L"!LOG_FILE!" "%CFG%" %ITEMS%
     if errorlevel 1 (
         echo [ERROR] GeoDmsRun failed for %%A ^(see !LOG_FILE!^).
         set "OVERALL_RC=1"

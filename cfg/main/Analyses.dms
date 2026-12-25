@@ -120,6 +120,22 @@ container Analyses: Using = "Units;Classifications;geography;sourcedata"
 				attribute<float64> pharm_max (row1) := const(max(pharm_catchment), row1);
 				attribute<float64> pharm_avg (row1) := const(sum(pharm_catchment) / float64(n_pharm), row1);
 			}
+
+			// The road catchment of every pharmacy cell of this StudyArea, one row per cell. Romania
+			// and Spain are run per NUTS1 region only, so collect_descriptives.jl pools these rows
+			// over the regions to give the country its distribution and percentiles. The grid row
+			// and column identify a cell across regions: a 1 km cell with pharmacies on both sides
+			// of a regional border appears in both regions, and is merged into one cell.
+			container CellTable
+			:	StorageName = "='%localDataProjDir%/Pharmacies_Descriptives/cells/'+ModelParameters/StudyArea+'.arrow'"
+			,	StorageType = "gdalwrite.vect"
+			,	StorageReadOnly = "False"
+			{
+				attribute<int32>   grid_row     (cells) := pointrow(Locations/Pharmacies/within_StudyArea/uq_cells/Base_grid_rel);
+				attribute<int32>   grid_col     (cells) := pointcol(Locations/Pharmacies/within_StudyArea/uq_cells/Base_grid_rel);
+				attribute<uint32>  n_pharmacies (cells) := uint32(cnt);
+				attribute<float64> catchment    (cells) := cell_catchment;
+			}
 		}
 	}
 	container AllocateClientsToExistingPharmacies:= 
