@@ -89,8 +89,9 @@ FLT = r"([-+]?[\d.]+(?:[eE][-+]?\d+)?)"
 # w's every region solved, each region log-interpolated between its own grid points. The
 # entry carries "aggregated_from" and appears in the per-country tables and the
 # cross-lambda table; the region slides, the rankings and the 43-area aggregate keep the
-# NUTS-1 regions. Poland's direct country sweep stays as "Poland_sweep" (its slide, and the
-# #52 exception); "Poland" is its aggregate, like the three countries never swept whole.
+# NUTS-1 regions. Poland's direct country sweep stays as "Poland_sweep" (its slide; the S1 of
+# its LINEAR sweep predates #52 and comes from an S1 run, see below); "Poland" is its
+# aggregate, like the three countries never swept whole.
 AGGREGATES = {
     "France": ["FR1", "FRB", "FRC", "FRD", "FRE", "FRF", "FRG", "FRH", "FRI", "FRJ", "FRK", "FRL", "FRM"],
     "Italy": ["ITC", "ITF", "ITG", "ITH", "ITI"],
@@ -423,7 +424,24 @@ def main():
                                   key=lambda r: r["w"])
                 else:
                     print(f"  WARNING {reg} {fn}: {os.path.basename(pp)} is older than the sweep log; skipped")
+            # An S1 run (pin_cross.jl with PIN_S1=1, logs/s1pin_<reg>_<FN>.log) bisects today's
+            # location count again on the current LP, for a sweep whose S1 predates #52 (Poland
+            # as a whole). Its rows join the frontier like the pin rows, and its S1, written only
+            # when it is closer to today's count than every earlier row, replaces the summary's
+            # S1. It replaces it after apply_mean_t: the S1 entry of mean_t_stranded.csv belongs
+            # to the old S1, and the new row's logged mean_t already counts the stranded clients
+            # at the cutoff (rows logged since 15 Sep 2026).
+            s1_new = None
+            sp = os.path.join(ROOT, "logs", f"s1pin_{logreg}_{fn}.log")
+            if os.path.exists(sp) and os.path.getmtime(sp) > os.path.getmtime(p):
+                _, srows, sscen = parse(sp)
+                have = {round(r["w"], 9) for r in rows}
+                rows = sorted(rows + [r for r in srows if round(r["w"], 9) not in have],
+                              key=lambda r: r["w"])
+                s1_new = sscen.get("S1")
             apply_mean_t(logreg, fn, rows, scen)
+            if s1_new:
+                scen["S1"] = s1_new
             apply_polish(logreg, fn, rows, scen)
             warn_s2_shift(reg, fn, base, rows, scen)
             entry["func"][fn] = {"baseline": base, "rows": rows, "scen": scen}

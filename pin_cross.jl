@@ -48,6 +48,8 @@
 # Usage, one travel function per process like the sweep:
 #   PIN_AREA=Netherlands TRAVEL_FUNC=LINEAR julia --project=julia_env pin_cross.jl > logs/pinrun_Netherlands_LINEAR.log
 #   PIN_GROUP=Spain TRAVEL_FUNC=LOGISTIC julia --project=julia_env --threads=6 pin_cross.jl > logs/pinrun_group_Spain_LOGISTIC.log
+#   PIN_S1=1 PIN_AREA=Poland TRAVEL_FUNC=LINEAR julia --project=julia_env pin_cross.jl > logs/s1pinrun_Poland_LINEAR.log
+#     (S1 again instead of the crossing, see PIN_S1; its log is s1pin_Poland_LINEAR.log)
 
 # A solve in the middle of a big region's frontier can take more than the sweep's hour
 # (Poland's direct sweep: 4.7 h at w = 0.1). A timed-out solve ends the area, so the default
@@ -91,6 +93,7 @@ const PIN_LOWER_REL  = parse(Float64, get(ENV, "PIN_LOWER_REL", "1e-3"))
 log_tol(λ) = 1.0 + 0.01 * λ
 const PIN_TASKS      = get(ENV, "PIN_TASKS", joinpath(@__DIR__, "doc", "cross_pin_tasks.tsv"))
 const PIN_OUT_DIR    = get(ENV, "PIN_OUT_DIR", joinpath(@__DIR__, "logs"))
+# Arrows of every new row, and of a new S1 (PIN_S1); PIN_WRITE_ARROWS=0 writes none (a test run).
 const PIN_WRITE_ARROWS = get(ENV, "PIN_WRITE_ARROWS", "1") == "1"
 # A second round for a country (PIN_GROUP_ONLY=1, with PIN_GROUP) pins only the country's front;
 # the regions' own fronts keep the first round's pins. A new solve at a w that only one region
@@ -100,6 +103,21 @@ const PIN_WRITE_ARROWS = get(ENV, "PIN_WRITE_ARROWS", "1") == "1"
 # region gets, so the deck sums them without interpolating. Write a second round to its own
 # PIN_OUT_DIR, logs/pin_round2 (doc/pin_logs.py), so the first round's logs stay.
 const PIN_GROUP_ONLY = get(ENV, "PIN_GROUP_ONLY", "0") == "1"
+# S1 again (PIN_S1=1, with PIN_AREA): instead of the crossing, pin S1, the frontier point at
+# today's number of locations, by bisection on the LP count as the sweep does it (bisect! in
+# lambda_sweep_simplex.jl, #52): between the two LP rows of the area's frontier around today's
+# count, after the same warm walk. For a sweep whose S1 predates the bisection of #52 and whose
+# refine run did not finish, such as Poland as a whole (LINEAR, swept 4 July 2026).
+# A new S1 replaces the area's S1 arrows (the label folder S1 that the .dms reads)
+# and its summary goes to s1pin_<area>_<FUNC>.log, which doc/build_deck_data.py takes instead of
+# the sweep's S1. The new S1 is only written when it is closer to today's count than every row
+# of the frontier.
+const PIN_S1 = get(ENV, "PIN_S1", "0") == "1"
+# The bisection's tolerance on the LP count, relative to today's count (at least 1 location),
+# and its maximum number of solves: the sweep's REFINE_TOL and REFINE_ITERS, with their
+# defaults. It also stops when the bracket's w ratio is at most PIN_W_RATIO (the sweep's 1.01).
+const S1_TOL_REL    = parse(Float64, get(ENV, "REFINE_TOL", "0.002"))
+const S1_MAX_SOLVES = parse(Int, get(ENV, "REFINE_ITERS", "8"))
 # HiGHS's own simplex log; off by default because threads interleave it.
 const PIN_HIGHS_OUTPUT = get(ENV, "PIN_HIGHS_OUTPUT", "0") == "1"
 # The sweep's grid (lambda_sweep_simplex.jl: 1-2-5 per decade from 1e-4).
@@ -431,17 +449,7 @@ function write_area_log(a::PinArea, group, done)
         PIN_GROUP_ONLY && println(io, "Group only (PIN_GROUP_ONLY): this run pinned only the group's front; the area's own front is not pinned here")
         println(io, "Stop rule: w ratio <= $PIN_W_RATIO, neighbours, or $PIN_MAX_SOLVES solves")
         println(io, "Status: $(a.status)")
-        println(io, "Walk over the sweep grid, LP only (check against the logged LP objective):")
-        foreach(s -> println(io, "  ", s), a.walk)
-        if !isempty(a.differs)
-            println(io, "Logged rows above the new LP value by more than the tolerance but at most $(PIN_LOWER_REL) relative, ",
-                    "as for a row from the LP before 10 July 2026 (the run went on with the new LP values):")
-            foreach(s -> println(io, "  ", s), a.differs)
-        end
-        if !isempty(a.retries)
-            println(io, "LP solves that HiGHS stopped with an error and that were solved again from scratch:")
-            foreach(s -> println(io, "  ", s), a.retries)
-        end
+        write_walk(io, a)
         println(io)
         println(io, "Combined sweep, sorted by w:")
         write_sweep_table(io, a.new_rows, a.target_cells)
@@ -450,6 +458,136 @@ function write_area_log(a::PinArea, group, done)
         println(io, !done ? "pin status: running" : a.status == "ok" ? "pin status: done" : "pin status: failed")
     end
     mv(tmp, path; force=true)
+end
+
+# The walk's checks, the logged rows inside the PIN_LOWER_REL band and the retries of an area.
+function write_walk(io, a::PinArea)
+    println(io, "Walk over the sweep grid, LP only (check against the logged LP objective):")
+    foreach(s -> println(io, "  ", s), a.walk)
+    if !isempty(a.differs)
+        println(io, "Logged rows above the new LP value by more than the tolerance but at most $(PIN_LOWER_REL) relative, ",
+                "as for a row from the LP before 10 July 2026 (the run went on with the new LP values):")
+        foreach(s -> println(io, "  ", s), a.differs)
+    end
+    if !isempty(a.retries)
+        println(io, "LP solves that HiGHS stopped with an error and that were solved again from scratch:")
+        foreach(s -> println(io, "  ", s), a.retries)
+    end
+end
+
+# --- S1 again (PIN_S1) ----------------------------------------------------------------------
+mutable struct S1Pin
+    lo0::PinRow; hi0::PinRow   # the frontier's LP rows around today's count at the start
+    tol::Float64               # on the LP count
+    best::Any                  # the solve_at_w! result closest to today's count, or nothing
+    stop::String               # tolerance | ratio | max_solves, and why S1 was not replaced
+    replaced::Bool             # the new S1 beat every row of the frontier and was written
+end
+
+# The walk to the bracket's lower end, then bisection at the geometric midpoint, as bisect! in
+# lambda_sweep_simplex.jl: every solve is rounded (multistart) and gets its arrows.
+function run_s1!(a::PinArea, s::S1Pin)
+    target = a.target_cells
+    lo, hi = s.lo0, s.hi0
+    walk!(a, lo.w)
+    write_s1_log(a, s, false)
+    for _ in 1:S1_MAX_SOLVES
+        w = round(sqrt(lo.w * hi.w), sigdigits=PIN_W_SIGDIGITS)
+        if hi.w / lo.w <= PIN_W_RATIO || !(lo.w < w < hi.w)
+            s.stop = "ratio"; break
+        end
+        plog("[$(a.name)] S1: lo w=$(fmtw(lo.w)) sum_y=$(round(lo.sum_y, digits=2)), hi w=$(fmtw(hi.w)) ",
+             "sum_y=$(round(hi.sum_y, digits=2)), target $target; solving w=$w")
+        r = solve_row!(a, w)
+        res = a.new_rows[end]
+        (s.best === nothing || abs(res.sum_y - target) < abs(s.best.sum_y - target)) && (s.best = res)
+        write_s1_log(a, s, false)
+        if abs(r.sum_y - target) <= s.tol
+            s.stop = "tolerance"; break
+        end
+        r.sum_y > target ? (lo = r) : (hi = r)    # the LP count falls with w
+    end
+    isempty(s.stop) && (s.stop = "max_solves")
+end
+
+# The S1 block in the sweep's format (lambda_sweep_simplex.jl, scenario summary), which
+# doc/build_deck_data.py parses; base_cost is today's travel (the front's B).
+function s1_lines(b, target, base_cost)
+    return String[
+        "S1 — closest to sum_y = $target (baseline cells):",
+        "  w = $(round(b.w, sigdigits=5))   λ = $(round(b.λ, digits=2)) €",
+        "  sum_y         : $(round(b.sum_y, digits=2))      (target $target)",
+        "  n_open        : $(b.n_open)         frac_y: $(b.n_frac)",
+        "  travel_relax  : $(round(b.travel_relax, digits=0))     (LP1 with all fractional x)",
+        "  travel_lb     : $(round(b.travel_lb, digits=0))     (Lagrangian bound for the integer count: relax + λ·(sum_y − n_open))",
+        "  travel_topp   : $(round(b.travel_c_topp, digits=0))   greedy: $(round(b.travel_c_greedy, digits=0))   multi: $(round(b.travel_c_multi, digits=0))",
+        "  stranded      : topp $(b.uncov_topp)   greedy $(b.uncov_greedy)   multi $(b.uncov_multi)",
+        "  travel_c ($(b.rounding)): $(round(b.cost_c, digits=0))     (selected; baseline $(round(base_cost, digits=0)))",
+        "  travel change (ph2): $(round((b.cost_c - base_cost) / base_cost * 100, digits=2))%",
+        "  facility €    : $(round(b.sum_y * FACILITY_MIN_COSTS, digits=0))     (baseline $(round(target * FACILITY_MIN_COSTS, digits=0)))",
+        "  mean t (min)  : $(round(b.mean_t, digits=4))"]
+end
+
+function write_s1_log(a::PinArea, s::S1Pin, done)
+    path = joinpath(PIN_OUT_DIR, "s1pin_$(a.name)_$(travel_func_name).log")
+    tmp = path * ".tmp"
+    target = a.target_cells
+    open(tmp, "w") do io
+        println(io, "S1 pin: $(a.name) ($travel_func_name), pin_cross.jl with PIN_S1=1, $(Dates.format(now(), "yyyy-mm-dd HH:MM"))")
+        println(io, "Target: LP count sum_y = $target (today's locations), tolerance $(round(s.tol, digits=2)); ",
+                "stop at w ratio <= $PIN_W_RATIO or after $S1_MAX_SOLVES solves")
+        println(io, "Bracket from the frontier's LP rows: w = $(fmtw(s.lo0.w)) (sum_y $(round(s.lo0.sum_y, digits=2))) ",
+                "to w = $(fmtw(s.hi0.w)) (sum_y $(round(s.hi0.sum_y, digits=2)))")
+        println(io, "Status: $(a.status)")
+        write_walk(io, a)
+        println(io)
+        println(io, "Combined sweep, sorted by w:")
+        write_sweep_table(io, a.new_rows, target)
+        println(io)
+        if s.replaced
+            foreach(l -> println(io, l), s1_lines(s.best, target, a.front.B[2]))
+            println(io, PIN_WRITE_ARROWS ? "  S1 arrows → $(sweep_dir(NEW_PATH, a.name, "S1"))  (w=$(s.best.w))" :
+                                           "  S1 arrows not written (PIN_WRITE_ARROWS=0)")
+            println(io)
+        end
+        println(io, "S1 pin summary:")
+        println(io, "  stop: $(isempty(s.stop) ? "running" : s.stop)")
+        println(io, "  solves: $(length(a.new_rows))")
+        s.best === nothing || println(io, "  closest new point: w = $(fmtw(s.best.w))  sum_y = $(round(s.best.sum_y, digits=2))  ",
+                                      "n_open = $(s.best.n_open)  ($(round((s.best.n_open - target) / target * 100, digits=2)) % from today's count)")
+        println(io, "  S1 replaced: $(s.replaced ? "yes" : "no")")
+        println(io, !done ? "s1 pin status: running" : a.status == "ok" ? "s1 pin status: done" : "s1 pin status: failed")
+    end
+    mv(tmp, path; force=true)
+end
+
+function main_s1(a::PinArea)
+    target = a.target_cells
+    pq = lp_pair(a.front.rows, target)
+    pq === nothing && error("$(a.name): no two LP rows around today's count $target in $PIN_TASKS")
+    s = S1Pin(pq[1], pq[2], max(1.0, S1_TOL_REL * target), nothing, "", false)
+    plog("[$(a.name)] S1 pin: today's count $target, bracket w=$(fmtw(s.lo0.w)) to $(fmtw(s.hi0.w)), tolerance $(round(s.tol, digits=2))")
+    try
+        run_s1!(a, s)
+        closest_logged = minimum(abs(r.sum_y - target) for r in a.front.rows)
+        if s.best !== nothing && abs(s.best.sum_y - target) < closest_logged
+            PIN_WRITE_ARROWS && write_scenario_arrows(a.name, a.data, s.best, "S1")
+            s.replaced = true
+            plog("[$(a.name)] new S1 at w=$(s.best.w)", PIN_WRITE_ARROWS ? ", arrows written to $(sweep_dir(NEW_PATH, a.name, "S1"))" :
+                                                         " (PIN_WRITE_ARROWS=0: S1 arrows not written)")
+        else
+            s.stop *= "; no new point closer to today's count than the frontier's rows, S1 not replaced"
+        end
+    catch e
+        a.status = "failed: " * sprint(showerror, e)
+        plog("[$(a.name)] FAILED: $(a.status)")
+    end
+    write_s1_log(a, s, true)
+    if a.status != "ok"
+        plog("pin run failed: $(a.name)")
+        exit(1)
+    end
+    plog("pin run complete")
 end
 
 function write_group_log(name, f::PinFront, members, done)
@@ -508,6 +646,7 @@ function main()
     pin_area = get(ENV, "PIN_AREA", ""); pin_group = get(ENV, "PIN_GROUP", "")
     isempty(pin_area) == isempty(pin_group) && error("set exactly one of PIN_AREA and PIN_GROUP")
     PIN_GROUP_ONLY && isempty(pin_group) && error("PIN_GROUP_ONLY=1 needs PIN_GROUP")
+    PIN_S1 && isempty(pin_area) && error("PIN_S1=1 needs PIN_AREA")
     fronts, groups = read_tasks(PIN_TASKS, travel_func_name)
     members = isempty(pin_group) ? [pin_area] : groups[pin_group].members
     mkpath(PIN_OUT_DIR)
@@ -522,6 +661,7 @@ function main()
         plog("[$m] loaded and built in $(round(t, digits=1)) s: N=$(a.data.N) OD rows, M=$(a.data.M) candidates")
         push!(areas, a)
     end
+    PIN_S1 && return main_s1(areas[1])
     gfront = nothing
     if !isempty(pin_group)
         g = groups[pin_group]

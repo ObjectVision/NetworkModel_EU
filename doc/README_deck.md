@@ -22,6 +22,14 @@ PYTHONIOENCODING=utf-8 python cross_pin_tasks.py
 cd .. && PIN_AREA=Netherlands TRAVEL_FUNC=LINEAR julia --project=julia_env pin_cross.jl > logs/pinrun_Netherlands_LINEAR.log
 cd doc
 
+# 0c. optional: S1 again, for a sweep whose S1 predates the #52 bisection (Poland as a whole,
+#     LINEAR, done 25 Dec 2026). pin_cross.jl with PIN_S1=1 bisects today's location count on
+#     the current LP and writes logs/s1pin_<area>_<FUNC>.log; step 1 merges its rows and takes
+#     its S1, and the S1 arrows in LocalData are replaced. Run step 0b afterwards if the
+#     crossing leaves its pinned pair.
+cd .. && PIN_S1=1 PIN_AREA=Poland TRAVEL_FUNC=LINEAR julia --project=julia_env pin_cross.jl > logs/s1pinrun_Poland_LINEAR.log
+cd doc
+
 # 1. parse logs/{sweep,refine,tail}_<region>_<FUNC>.log  ->  doc/deck_data.json
 #    (also writes doc/polish_rows.tsv, the rows with their multistart travel, for step 1b)
 PYTHONIOENCODING=utf-8 python build_deck_data.py
