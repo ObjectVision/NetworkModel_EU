@@ -6,7 +6,12 @@
 #  1. issue48_crossings.csv     -- per area x cost function (+ AGGREGATE): the
 #     rectangle B/S1/S2/corner, its area (raw + relative), the point where the
 #     Pareto frontier crosses the B->corner diagonal, and lambda at that crossing.
-#     This is the data behind deck p62/p63.
+#     This is the data behind deck p62/p63. Lambda is frontier_metrics.metrics_of's, so
+#     it uses the pin logs of pin_cross.jl (#48, Dec 2026): lambda_cross_eur is the lambda
+#     at which the two LP solutions around the crossing cost the same, and the appended
+#     columns give the lambdas of those two solutions (the true value lies between them)
+#     and whether lambda_cross_eur is exact. The AGGREGATE has no pin log: its lambda is
+#     interpolated, and its pair is the grid points every area solved.
 #
 #  2. issue48_sweep_results.csv -- per area x cost function x lambda: the found
 #     travel cost and facility cost at every swept lambda (LINEAR and LOGISTIC),
@@ -22,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
-from frontier_metrics import metrics_for, pareto_frontier, FACILITY_MIN_COSTS, FUNCS
+from frontier_metrics import metrics_for, metrics_of, pareto_frontier, FACILITY_MIN_COSTS, FUNCS
 from build_charts import _interp_at
 
 OUT = os.path.join(ROOT, "doc")
@@ -63,13 +68,17 @@ def build_aggregate(data):
                 rows.append(a)
         base = dict(cells=sum(e["func"][fn]["baseline"]["cells"] for e in regs),
                     cost=sum(e["func"][fn]["baseline"]["cost"] for e in regs), mean_t=0.0)
-        agg[fn] = {"baseline": base, "rows": rows, "n_regions": len(regs)}
+        # the w's that every area solved: only there is the sum a real LP optimum, so only
+        # those rows bracket the cross-lambda (as frontier_metrics.lp_rows_of for a country)
+        lp_ws = set.intersection(*({round(r["w"], 9) for r in rr} for rr in per.values()))
+        agg[fn] = {"baseline": base, "rows": rows, "n_regions": len(regs), "lp_ws": lp_ws}
     return agg
 
 
 def main():
     data = json.load(open(os.path.join(ROOT, "doc", "deck_data.json"), encoding="utf-8"))
     agg = build_aggregate(data)
+    by = {e["region"]: e for e in data}
 
     entries = [(e["region"], e["func"]) for e in data]
     entries.append(("AGGREGATE", agg))
@@ -87,16 +96,26 @@ def main():
                     "cross_facilities", "cross_travelcost",
                     "lambda_cross_eur", "w_cross",
                     "cross_facilitycost_eur", "cross_totalcost_eur",
-                    "s1_bracketed", "s2_bracketed", "n_frontier_pts"])
+                    "s1_bracketed", "s2_bracketed", "n_frontier_pts",
+                    # appended (#48, pinned cross-lambda): the lambdas of the LP pair around
+                    # the crossing, and whether lambda_cross_eur is exact
+                    "lambda_cross_lo_eur", "lambda_cross_hi_eur", "lambda_cross_exact"])
         for reg, fd in entries:
             for fn in FUNCS:
                 f = fd.get(fn)
                 if not f:
                     continue
-                m = metrics_for(f["baseline"], f["rows"])
+                # an area or country of the deck: the LP rows and the pin log, as frontier_metrics
+                if reg in by:
+                    m = metrics_of(by[reg], by, fn)
+                else:
+                    m = metrics_for(f["baseline"], f["rows"],
+                                    [r for r in f["rows"] if round(r["w"], 9) in f["lp_ws"]])
                 if m is None:
                     continue
-                lam = m["lambda_cross"]
+                # the AGGREGATE's common w's are only the sweep grid (a factor 2 apart): its tie
+                # lambda is no closer than the interpolation over all its points, so it keeps that
+                lam = m["lambda_cross"] if reg in by else m["lambda_cross_interp"]
                 cx, cy = (m["cross"] if m["cross"] else (None, None))
                 fac = lam * cx if (lam is not None and cx is not None) else None
                 w.writerow([reg, fn,
@@ -111,7 +130,10 @@ def main():
                             "%.6f" % (lam / FACILITY_MIN_COSTS) if lam is not None else "",
                             "%.0f" % fac if fac is not None else "",
                             "%.0f" % (fac + cy) if (fac is not None and cy is not None) else "",
-                            m["s1_bracketed"], m["s2_bracketed"], m["n_frontier_pts"]])
+                            m["s1_bracketed"], m["s2_bracketed"], m["n_frontier_pts"],
+                            "%.2f" % m["lambda_band"][0] if m["lambda_band"] else "",
+                            "%.2f" % m["lambda_band"][1] if m["lambda_band"] else "",
+                            m["lambda_exact"]])
                 n_cx += 1
 
     # ---- 2. per-lambda sweep results (per area + aggregate) ------------------

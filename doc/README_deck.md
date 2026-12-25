@@ -12,6 +12,16 @@ region slides and the summary are regenerated.
 #    -> doc/mean_t_stranded.csv  (rows logged before 15 Sep 2026 counted them at 0 min)
 julia --startup-file=no recompute_mean_t.jl
 
+# 0b. optional (#48): pin the cross-λ of every front with extra LP solves around its crossing
+#     (see "The cross-λ" below). cross_pin_tasks.py writes the diagonal and the frontier rows
+#     of every front -> doc/cross_pin_tasks.tsv; pin_cross.jl (repo root, one travel function
+#     per process, usage in its header) writes logs/pin_<area>_<FUNC>.log and
+#     logs/pingroup_<country>_<FUNC>.log, whose rows step 1 merges and whose summaries step 5 reads.
+#     A second round of a country's own front only: PIN_GROUP_ONLY=1 PIN_OUT_DIR=logs/pin_round2.
+PYTHONIOENCODING=utf-8 python cross_pin_tasks.py
+cd .. && PIN_AREA=Netherlands TRAVEL_FUNC=LINEAR julia --project=julia_env pin_cross.jl > logs/pinrun_Netherlands_LINEAR.log
+cd doc
+
 # 1. parse logs/{sweep,refine,tail}_<region>_<FUNC>.log  ->  doc/deck_data.json
 #    (also writes doc/polish_rows.tsv, the rows with their multistart travel, for step 1b)
 PYTHONIOENCODING=utf-8 python build_deck_data.py
@@ -72,6 +82,34 @@ x = `sum_y` (LP-relaxed facility count). Two charts per region: LINEAR | LOGISTI
 - **★ baseline** = current network at `(cells, cost)`; **◆ S1**, **■ S2** on the multistart curve.
 - LINEAR y starts at 0; **LOGISTIC y is stretched** to the data (non-zero origin) so the
   small relax↔multi gap is visible.
+
+## The cross-λ  (per `frontier_metrics.py`)
+
+B is today's network (locations, travel). S1 is the frontier point at today's number of
+locations and S2 the frontier point at today's travel; both are read off the multistart
+frontier by linear interpolation between the two points around them. The diagonal runs from
+B to C = (locations of S2, travel of S1), and its crossing with the frontier is the point
+that saves locations and travel in the same proportion.
+
+`lambda_cross` is the λ of the LP frontier at the crossing (λ = w · 100,000). Since
+23 December 2026 it is computed from the two LP solutions around the crossing's count,
+P (more locations) and Q: it is the λ at which P and Q cost the same,
+(relax_Q − relax_P) / (sum_y_P − sum_y_Q). The true λ at the crossing lies between the λ's
+of P and Q (`lambda_band`, with `cross_lp_pair_w` their w's). `pin_cross.jl` narrows that
+pair to a w ratio of at most 1.01, or until P and Q are neighbours on the LP frontier; then
+the λ is exact (`lambda_exact`). When P and Q are the pair of the pin log, `lambda_cross` is
+the pin log's `lambda_tie` at full precision. `lambda_cross_interp` keeps the earlier rule
+(w interpolated linearly between the two frontier points around the crossing), for comparison.
+`export_issue48.py`, and through it `cross_lambda_table.py`, takes the cross-λ from the same
+function (`metrics_of`), with the λ's of P and Q as extra columns.
+
+For a country summed from its NUTS-1 regions only the w's that every region solved count
+for P and Q. The deck interpolates a region at the other w's, so new rows of a region change
+the country's frontier between the common w's, and with it S1, S2 and the diagonal. The
+same holds for a single area when new rows land near S1 or S2. After a pin run the crossing
+can therefore lie just outside the pinned pair; `lambda_cross` then comes from the pair that
+does hold it, and `lambda_band` shows how wide that pair is. A second round of the country's
+front (step 0b) narrows it again.
 
 ## Notes
 - Rendering / QA on this machine (no LibreOffice): PowerPoint COM `Slide.Export(png,"PNG",1600,900)`.

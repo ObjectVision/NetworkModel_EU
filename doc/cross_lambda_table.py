@@ -74,7 +74,7 @@ for reg in ORDER:
         "s1_travel_change_pct_linear": num((float(L["S1_travelcost"]) / float(L["B_travelcost"]) - 1) * 100, 1),
         "s2_locations_change_pct_linear": num((float(L["S2_facilities"]) / cells - 1) * 100, 1),
         # LOGISTIC
-        "cross_lambda_eur_logistic": num(G["lambda_cross_eur"]),
+        "cross_lambda_eur_logistic": num(G["lambda_cross_eur"], 1),   # one decimal: LOGISTIC lambdas are tens to hundreds of EUR
         "w_cross_logistic": num(G["w_cross"], 6),
         "crossing_locations_logistic": num(G["cross_facilities"]),
         "crossing_cost_change_pct_logistic": num((float(G["cross_travelcost"]) / float(G["B_travelcost"]) - 1) * 100, 1),
