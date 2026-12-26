@@ -504,7 +504,10 @@ function descriptivesSlide(part, view) {
   const note2 = ` #empty = ${empt} that are never the road-nearest for any populated cell (fully shadowed / disconnected); min>0 = smallest non-zero catchment.`;
   const pooled = rows.map((r) => r[ix.study_area]).filter((s) => s === "Romania" || s === "Spain");
   const note3 = pooled.length ? ` The ${listAnd(pooled)} row${pooled.length > 1 ? "s pool" : " pools"} the cells of ${pooled.length > 1 ? "their" : "its"} NUTS-1 regions${pooled.includes("Spain") ? " (Spain without the Canary Islands)" : ""}.` : "";
-  slide.addText(note + note2 + note3 + (anyNuts ? " Country rows bold, NUTS1 indented below." : "") + ` Source: ${part.csvName} (road OD; Lewis, 22 May).`,
+  // what collect_descriptives.jl leaves out: regions without pharmacy or population data
+  const parts = [["France", "France without its overseas regions"], ["Portugal", "Portugal without the Azores and Madeira"]].filter(([c]) => rows.some((r) => r[ix.study_area] === c)).map(([, t]) => t);
+  const note4 = parts.length ? ` ${parts.join("; ")}.` : "";
+  slide.addText(note + note2 + note3 + note4 + (anyNuts ? " Country rows bold, NUTS1 indented below." : "") + ` Source: ${part.csvName} (road OD; Lewis, 22 May).`,
     { x: 0.5, y: 7.12, w: 12.33, h: 0.3, fontSize: 8, italic: true, color: MUTED, fontFace: "Calibri" });
 }
 
@@ -589,7 +592,7 @@ function titleSlide() {
   slide.addText("NETWORKMODEL_EU  ·  SERVICE ACCESS  ·  PHARMACIES", { x: 1.0, y: 1.55, w: 11.5, h: 0.32, fontSize: 12, bold: true, color: MULTI, charSpacing: 2, fontFace: "Calibri" });
   slide.addText("Pharmacy locations across EU regions: how far is today's network from the frontier?",
     { x: 1.0, y: 1.95, w: 11.5, h: 1.45, fontSize: 32, bold: true, color: INK, fontFace: "Georgia", valign: "top" });
-  slide.addText("A λ-sweep over a facility-location LP on the road network — proximity vs efficiency: what exists today, by how much it could improve at equal cost or equal accessibility, and which of " + DISJOINT.length + " study areas have the most to gain",
+  slide.addText("A λ-sweep over a facility-location LP on the road network — travel time vs number of locations: what exists today, by how much it could improve at equal cost or equal accessibility, and which of " + DISJOINT.length + " study areas have the most to gain",
     { x: 1.0, y: 3.5, w: 11.5, h: 0.95, fontSize: 15, color: NAVY, fontFace: "Calibri", valign: "top" });
   slide.addText([
     { text: "Lola Dekhuijzen  ·  Maarten Hilferink", options: { bold: true, color: INK, breakLine: true } },
@@ -610,7 +613,7 @@ function agendaSlide() {
 
   const items = [
     ["The current distribution", "What exists today: residents per pharmacy and per 1 km² location, per country and key NUTS1, catchments by road (" + pr(PG.desc) + ").", false],
-    ["Scope & method", "By how much can accessibility improve at equal cost, or cost fall at equal accessibility? A tabula-rasa LP allocation on the road OD, swept over λ, answers that as a frontier of #locations vs travel (" + pr([PG.opt, PG.integrality]) + "): proximity vs efficiency — Lewis's trilemma (travel, operating cost, demand density) with the population distribution taken as given, as his p5 does.", false],
+    ["Scope & method", "By how much can accessibility improve at equal cost, or cost fall at equal accessibility? A tabula-rasa LP allocation on the road OD, swept over λ, answers that as a frontier of travel time vs number of locations (" + pr([PG.opt, PG.integrality]) + ") — Lewis's trilemma (travel, operating cost, demand density) with the population distribution taken as given, as his p5 does.", false],
     ["Scenario results", "S1 (same #, less travel) and S2 (same travel, fewer locations) per area, quantified first in native units — locations and person-minutes, which need no λ — and only then in € (" + pr([PG.regions[0], PG.tables[1]]) + ").", false],
     ["Travel-cost function", "Linear vs the logistic (midpoint 25 / scale 10), its compressed λ-range, and BN's proposal to rescale it (" + pr(PG.logistic) + ").", true],
     ["Cap / threshold ladder", "A proposed shortcut to the λ-sweep, explored on the Netherlands — catchments vary so widely that realistic min/max bounds cannot be set. Dropped; " + pr(PG.cap) + " kept as the record.", false],
@@ -1187,6 +1190,8 @@ if (!only && !args.includes("--no-summary")) {
   ].map(([marker, page]) => ({ marker, page }));
   // page references inside the base deck's slides (lambda_sweep4.pptx), which it fixed by hand
   const patches = [
+    // the base deck's Pareto slide: JRC and the OECD avoid the word efficiency in their report (check-in of 14 December 2026)
+    { marker: "Two competing objectives", find: "proximity vs efficiency", repl: "travel time vs number of locations" },
     { marker: "Scenarios and what the sweep computes", find: "(p7)", repl: `(${pr(PG.opt)})` },
     { marker: "WHAT THE SWEEP TRACES", find: "(p72)", repl: `(${pr(PG.rankCross)})` },
   ];

@@ -136,6 +136,23 @@ container Analyses: Using = "Units;Classifications;geography;sourcedata"
 				attribute<uint32>  n_pharmacies (cells) := uint32(cnt);
 				attribute<float64> catchment    (cells) := cell_catchment;
 			}
+
+			// The pharmacies per 1 km cell without their catchments, so that no road network is
+			// needed. in_population_grid is 0 for the pharmacies of the French overseas regions:
+			// they lie within the country polygon but outside the population grid, so their
+			// residents are unknown. collect_descriptives.jl leaves them out of the row of France.
+			container LocationTable
+			:	StorageName = "='%localDataProjDir%/Pharmacies_Descriptives/locations/'+ModelParameters/StudyArea+'.arrow'"
+			,	StorageType = "gdalwrite.vect"
+			,	StorageReadOnly = "False"
+			{
+				attribute<int32>   grid_row           (cells) := pointrow(Locations/Pharmacies/within_StudyArea/uq_cells/Base_grid_rel);
+				attribute<int32>   grid_col           (cells) := pointcol(Locations/Pharmacies/within_StudyArea/uq_cells/Base_grid_rel);
+				attribute<float64> x                  (cells) := pointcol(Locations/Pharmacies/within_StudyArea/uq_cells/geometry);
+				attribute<float64> y                  (cells) := pointrow(Locations/Pharmacies/within_StudyArea/uq_cells/geometry);
+				attribute<uint32>  n_pharmacies       (cells) := uint32(cnt);
+				attribute<uint32>  in_population_grid (cells) := uint32(IsDefined(/Geography/Base_grid_1km/id[Locations/Pharmacies/within_StudyArea/uq_cells/Base_grid_rel]));
+			}
 		}
 	}
 	container AllocateClientsToExistingPharmacies:= 

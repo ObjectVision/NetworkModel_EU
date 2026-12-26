@@ -10,6 +10,6 @@ The disclaimer applies to every figure for Spain and its NUTS-1 regions ES1 to E
 - `pharmacy_descriptives.csv`, `pharmacy_descriptives_nuts1.csv`: residents per pharmacy and per location today;
 - `degurba_gains.csv`: travel time per degree of urbanisation;
 - `frontier_metrics_interp3.json`, `frontier_metrics_interp3.csv`, `cross_lambda_table.csv`, `cross_lambda_residuals_LINEAR.csv`, `cross_lambda_residuals_LOGISTIC.csv`, `cross_pin_tasks.tsv`, `issue48_crossings.csv`, `issue48_sweep_results.csv`: the frontier metrics and the cross-λ;
-- `lambda_sweep6.pptx` and `img/cross_lambda_map_*.png`, which carry the disclaimer themselves.
+- `lambda_sweep6.pptx`, `lambda_sweep6.1.pptx`, `lambda_sweep6.2.pptx` and `img/cross_lambda_map_*.png`, which carry the disclaimer themselves.
 
 A new slide, chart or table with Spanish results needs the disclaimer as well (see `README_deck.md`).

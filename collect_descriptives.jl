@@ -3,7 +3,7 @@
 #   <out_csv>            country level (NL + the countries with data)
 #   <out_csv>_nuts1.csv  same, with each country's NUTS1 regions listed below it
 #   julia collect_descriptives.jl <arrow_dir> [out_csv]
-using Arrow
+include(joinpath(@__DIR__, "settings.jl"))   # Arrow, and the region exclusion of the model (issue #49)
 
 dir      = length(ARGS) >= 1 ? ARGS[1] : "C:/LocalData/networkmodel_eu/Pharmacies_Descriptives"
 out_csv  = length(ARGS) >= 2 ? ARGS[2] : joinpath(dir, "descriptive_table.csv")
@@ -63,14 +63,45 @@ function pooled_row(name, regions)
     n_merged = n_listed - length(cnt)
     n_merged > 0 && println("  $name: $n_merged cell(s) on a regional border merged")
     ks    = collect(keys(cnt))
-    c_cnt = [cnt[k] for k in ks]
-    c_cat = [cat[k] for k in ks]
-    p_cat = vcat([fill(c_cat[i] / c_cnt[i], c_cnt[i]) for i in eachindex(ks)]...)
     n_res = sum(Float64(Arrow.Table(f).n_residents[1]) for f in rows)
+    return cells_row(name, [cnt[k] for k in ks], [cat[k] for k in ks], n_res)
+end
+
+# The row of France without its overseas regions: they lie within the country polygon, so their
+# pharmacies are in the study area, but outside the population grid, so their residents are not.
+# The pharmacies per cell come from /Analyses/Pharmacies/Descriptives/LocationTable
+# (<arrow_dir>/locations) and the catchments from the stored OD table of the country: every
+# client goes to its fastest pharmacy, the first one in the table on a tie, as min_index does.
+const WITHOUT_OVERSEAS = ["France"]
+
+function row_within_population_grid(name; keep_overseas = false)
+    loc = Arrow.Table(joinpath(dir, "locations", name * ".arrow"))
+    src(s) = Arrow.Table(joinpath(LOCAL_DATA_PROJ_DIR, "ExistingPharmacies", "$(name)_$(s).arrow"))
+    clients, cells, od = src("i"), src("j"), src("od")
+    loc.x == cells.x && loc.y == cells.y || error("$name: LocationTable and the OD table list other cells")
+    pop     = Float64.(clients.total_pop)
+    nearest = zeros(Int, length(pop))
+    t_min   = fill(Inf32, length(pop))
+    for (c, f, t) in zip(od.client_rel, od.facility_rel, od.t_ij)
+        t < t_min[c+1] && (t_min[c+1] = t; nearest[c+1] = f + 1)
+    end
+    catchment = zeros(length(cells.x))
+    for i in eachindex(pop)
+        nearest[i] > 0 && (catchment[nearest[i]] += pop[i])
+    end
+    keep = keep_overseas ? trues(length(catchment)) : loc.in_population_grid .== 1
+    all(==(0.0), catchment[.!keep]) || error("$name: a pharmacy outside the population grid has a catchment")
+    println("  $name: $(count(!, keep)) cell(s) with $(sum(Int.(loc.n_pharmacies[.!keep]))) pharmacies outside the population grid left out")
+    return cells_row(name, Int.(loc.n_pharmacies[keep]), catchment[keep], sum(pop))
+end
+
+# The row of an area from the pharmacies and the catchment of each of its 1 km cells.
+function cells_row(name, c_cnt, c_cat, n_res)
+    p_cat = vcat([fill(c_cat[i] / c_cnt[i], c_cnt[i]) for i in eachindex(c_cnt)]...)
     multi = c_cnt .> 1
     row = Dict{Symbol,Any}(
         :study_area => name,
-        :n_pharmacies => sum(c_cnt), :n_pharmacy_cells => length(ks),
+        :n_pharmacies => sum(c_cnt), :n_pharmacy_cells => length(c_cnt),
         :n_residents => n_res, :residents_per_pharmacy => n_res / sum(c_cnt),
         :n_cells_multi => count(multi),
         :avg_pharm_in_multi => any(multi) ? sum(c_cnt[multi]) / count(multi) : NaN,
@@ -90,20 +121,39 @@ function pooled_row(name, regions)
     return row
 end
 
-# One row per area: the GeoDMS arrow of the area, or the pooled row of Romania and Spain.
+# Residents of the NUTS regions that the model leaves out because no pharmacy can be reached
+# there: the Azores and Madeira, for which there are no pharmacy data. The table leaves them out
+# as well, so that its residents are those of the S1/S2 results.
+function excluded_residents(a)
+    excluded, level, _ = excluded_nuts_regions(a)
+    isempty(excluded) && return 0.0
+    clients = Arrow.Table(joinpath(LOCAL_DATA_PROJ_DIR, "ExistingPharmacies", a * "_i.arrow"))
+    return sum(Float64.(clients.total_pop)[in_excluded_region(clients, excluded, level)])
+end
+
+# One row per area: the GeoDMS arrow of the area, the pooled row of Romania and Spain, or the
+# row of France without its overseas regions.
 function area_row(a)
     haskey(pooled, a) && return pooled_row(a, pooled[a])
+    a in WITHOUT_OVERSEAS && return row_within_population_grid(a)
     f = joinpath(dir, a * ".arrow")
     isfile(f) || return nothing
     t = Arrow.Table(f)
-    return Dict{Symbol,Any}(c => getproperty(t, c)[1] for c in propertynames(t))
+    row = Dict{Symbol,Any}(c => getproperty(t, c)[1] for c in propertynames(t))
+    n_out = excluded_residents(a)
+    if n_out > 0
+        println("  $a: $(round(Int, n_out)) residents of regions without pharmacy data left out")
+        row[:n_residents] -= n_out
+        row[:residents_per_pharmacy] = row[:n_residents] / row[:n_pharmacies]
+    end
+    return row
 end
 
 function write_table(order, path)
     rows = [(a, area_row(a)) for a in order]
     rows = [(a, r) for (a, r) in rows if r !== nothing]
     isempty(rows) && (println("  (no arrow files for $path)"); return rows)
-    first_file = first(joinpath(dir, a * ".arrow") for (a, _) in rows if !haskey(pooled, a))
+    first_file = first(joinpath(dir, a * ".arrow") for (a, _) in rows if !haskey(pooled, a) && !(a in WITHOUT_OVERSEAS))
     cols = collect(propertynames(Arrow.Table(first_file)))
     for (a, r) in rows
         missing_cols = setdiff(cols, keys(r))

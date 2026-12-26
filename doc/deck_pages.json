@@ -114,6 +114,11 @@
  ],
  "patches": [
   {
+   "marker": "Two competing objectives",
+   "find": "proximity vs efficiency",
+   "repl": "travel time vs number of locations"
+  },
+  {
    "marker": "Scenarios and what the sweep computes",
    "find": "(p7)",
    "repl": "(p9)"

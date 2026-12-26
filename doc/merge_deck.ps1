@@ -4,11 +4,11 @@
 # Quit (COM may attach to a running PowerPoint where the base deck is open).
 #
 #   powershell -File merge_deck.ps1 [-Base lambda_sweep4.pptx] [-Insert region_summary.pptx]
-#                                   [-Out lambda_sweep6.1.pptx] [-KeepFirst 4]
+#                                   [-Out lambda_sweep6.2.pptx] [-KeepFirst 4]
 param(
   [string]$Base    = "$PSScriptRoot\lambda_sweep4.pptx",
   [string]$Insert  = "$PSScriptRoot\region_summary.pptx",
-  [string]$Out     = "$PSScriptRoot\lambda_sweep6.1.pptx",
+  [string]$Out     = "$PSScriptRoot\lambda_sweep6.2.pptx",
   [int]   $KeepFirst = 4,
   [int]   $MapsSlide = 0   # 0 = skip (default since 15 Sep 2026: build_deck.mjs generates the NL maps slide from the S1/S2 arrows); 6 = the hand-made GeoDMS screenshot of 21 May 2026 in $Base, carried over after the NL results slide
 )
@@ -104,7 +104,7 @@ function Move-ByMarker([string]$pattern, [int]$target) {
 $pagesFile = Join-Path (Split-Path $Insert) "deck_pages.json"
 $pages = Get-Content $pagesFile -Raw -Encoding UTF8 | ConvertFrom-Json
 foreach ($mv in $pages.moves) { Move-ByMarker $mv.marker ([int]$mv.page) }
-# page references the base deck's slides carry as fixed text
+# page references and wording that the base deck's slides carry as fixed text
 foreach ($pt in $pages.patches) {
   $hit = $false
   foreach ($sl in $deck.Slides) {
@@ -117,7 +117,7 @@ foreach ($pt in $pages.patches) {
       }
     }
   }
-  if ($hit) { Write-Host "page reference $($pt.find) -> $($pt.repl) on '$($pt.marker)'" } else { Write-Warning "page reference $($pt.find) not found on '$($pt.marker)'" }
+  if ($hit) { Write-Host "text $($pt.find) -> $($pt.repl) on '$($pt.marker)'" } else { Write-Warning "text $($pt.find) not found on '$($pt.marker)'" }
 }
 
 # ppSaveAsOpenXMLPresentation = 24

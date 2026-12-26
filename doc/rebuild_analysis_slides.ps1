@@ -2,11 +2,11 @@
 # Idempotent: first DELETES any existing analysis slides (matched by title prefix),
 # then appends the current doc\charts\*.png set. Safe to re-run after regenerating
 # the charts (e.g. interp1 -> interp2) without duplicating slides.
-#   powershell -File doc\rebuild_analysis_slides.ps1 [-Deck doc\lambda_sweep6.1.pptx]
+#   powershell -File doc\rebuild_analysis_slides.ps1 [-Deck doc\lambda_sweep6.2.pptx]
 # The notes name pages of the deck and the number of areas as {P_...} and {AREAS}, filled in from
 # doc\deck_pages.json and doc\agg_data.json (build_deck.mjs, build_charts.py); the Netherlands figures {NL_...}
 # come from doc\deck_data.json.
-param([string]$Deck = "doc\lambda_sweep6.1.pptx")
+param([string]$Deck = "doc\lambda_sweep6.2.pptx")
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)   # repo root
 
@@ -109,3 +109,15 @@ $d.Save()
 "deck: $deckPath"
 "  slides before=$before  removed=$removed  added=$($charts.Count)  after=$($d.Slides.Count)"
 $d.Close(); $pp.Quit(); [System.Runtime.Interopservices.Marshal]::ReleaseComObject($pp) | Out-Null
+
+# The file properties name the organisation. The base deck brings its own author along, and PowerPoint
+# writes the Windows user as the last editor on every save, so both are set in the closed file.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::Open($deckPath, 'Update')
+$entry = $zip.GetEntry('docProps/core.xml')
+$rd = New-Object IO.StreamReader($entry.Open(), [Text.Encoding]::UTF8); $xml = $rd.ReadToEnd(); $rd.Close()
+$xml = $xml -replace '(<dc:creator>)[^<]*(</dc:creator>)', '${1}Object Vision${2}' -replace '(<cp:lastModifiedBy>)[^<]*(</cp:lastModifiedBy>)', '${1}Object Vision${2}'
+$entry.Delete()
+$wr = New-Object IO.StreamWriter($zip.CreateEntry('docProps/core.xml').Open(), (New-Object Text.UTF8Encoding($false))); $wr.Write($xml); $wr.Close()
+$zip.Dispose()
+"author and last editor: Object Vision"

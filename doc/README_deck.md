@@ -1,6 +1,6 @@
 # Lambda-sweep results deck — generation pipeline
 
-The per-region results deck (`lambda_sweep6.1.pptx` since 26 December 2026; each version is
+The per-region results deck (`lambda_sweep6.2.pptx` since 26 December 2026; each version is
 a new file, earlier ones keep their names) is **generated from the sweep logs**, not
 hand-edited. Three concept slides come from `lambda_sweep4.pptx` (its slides 2–4; its
 title slide is dropped); every other slide, the title included, is generated.
@@ -89,9 +89,9 @@ PYTHONIOENCODING=utf-8 python frontier_metrics.py interp3
 npm install        # first time only (installs pptxgenjs locally)
 node build_deck.mjs                 # flags: --only <REGION>, --no-summary, --out <file>
 
-# 4. merge concept slides 1-4 + new slides  ->  doc/lambda_sweep6.1.pptx  (PowerPoint COM);
+# 4. merge concept slides 1-4 + new slides  ->  doc/lambda_sweep6.2.pptx  (PowerPoint COM);
 #    give a new deck a new name with -Out rather than overwrite an earlier version
-powershell -ExecutionPolicy Bypass -File merge_deck.ps1 -Out lambda_sweep6.1.pptx
+powershell -ExecutionPolicy Bypass -File merge_deck.ps1 -Out lambda_sweep6.2.pptx
 
 # 5. the analysis section at the end of the deck  (PowerPoint COM; idempotent)
 PYTHONIOENCODING=utf-8 python frontier_metrics.py interp3                    # rectangle, crossing, lambda_cross
@@ -105,11 +105,13 @@ PYTHONIOENCODING=utf-8 python cross_lambda_map_figure.py LOGISTIC 861 169 1963 9
 #    default fits a 1035-px capture, the box above the 2804 x 997 capture of December 2026.
 #    Check the composed figure: a capture on another screen needs another box.
 PYTHONIOENCODING=utf-8 python lambda_axis_chart.py            # the sweep along lambda: AGGREGATE + Netherlands
-powershell -ExecutionPolicy Bypass -File rebuild_analysis_slides.ps1 -Deck doc\lambda_sweep6.1.pptx   # from the repo root
+powershell -ExecutionPolicy Bypass -File rebuild_analysis_slides.ps1 -Deck doc\lambda_sweep6.2.pptx   # from the repo root
 ```
 
 Step 5 deletes any earlier analysis slides (matched by title prefix) and appends the current
-chart set, so it can be re-run after regenerating any of its charts. Check that PowerPoint is
+chart set, so it can be re-run after regenerating any of its charts. At the end it sets the author and
+the last editor in the file properties to Object Vision; saving the deck in PowerPoint afterwards
+writes the name of the Windows user again. Check that PowerPoint is
 not open before running it: the script quits the COM instance it attaches to.
 
 ## What each region chart shows  (per `build_charts.py`)

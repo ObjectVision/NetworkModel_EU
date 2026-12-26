@@ -27,8 +27,9 @@ if "%LOG_DIR%"==""    set "LOG_DIR=%~dp0logs"
 if "%OUT_DIR%"==""    set "OUT_DIR=C:\LocalData\networkmodel_eu\Pharmacies_Descriptives"
 REM Table writes the row of the study area; CellTable writes one row per pharmacy cell into
 REM the subfolder cells, from which collect_descriptives.jl pools the NUTS1 regions of Romania
-REM and Spain into a country row.
-set "ITEMS=/Analyses/Pharmacies/Descriptives/Table /Analyses/Pharmacies/Descriptives/CellTable"
+REM and Spain into a country row. LocationTable (subfolder locations) needs no road network;
+REM the collector uses it with the stored OD table of France to leave out the overseas regions.
+set "ITEMS=/Analyses/Pharmacies/Descriptives/Table /Analyses/Pharmacies/Descriptives/CellTable /Analyses/Pharmacies/Descriptives/LocationTable"
 
 REM Study areas: the 18 enum countries that now have a pharmacy parquet (Finland
 REM excluded, issue #44) + the NUTS1 regions of FR / IT / SE for the within-country
@@ -49,6 +50,7 @@ if not exist "%GEODMS_EXE%" ( echo [ERROR] GeoDmsRun not found at "%GEODMS_EXE%"
 if not exist "%CFG%"        ( echo [ERROR] Config not found at "%CFG%".        & exit /b 2 )
 if not exist "%LOG_DIR%" mkdir "%LOG_DIR%"
 if not exist "%OUT_DIR%\cells" mkdir "%OUT_DIR%\cells"
+if not exist "%OUT_DIR%\locations" mkdir "%OUT_DIR%\locations"
 
 set "OVERALL_RC=0"
 for %%A in (%STUDY_AREAS%) do (
