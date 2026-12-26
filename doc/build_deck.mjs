@@ -375,7 +375,7 @@ function statusSlide() {
     "Tabula-rasa LP allocation + λ-sweep → Pareto curve of #locations vs travel (Option D), p-median notation; S1 (same #, ↓travel) · S2 (same travel, ↓#) · S3 full frontier, in NATIVE units first, € second (" + pr(PG.tables) + ")",
     "Lewis's 6 descriptive indicators per country and key NUTS1, catchments by ROAD travel time — ahead of the model (" + pr(PG.desc) + ")",
     "Candidates = ≥50-pop cells ∪ pharmacy cells, the FULL set in every area (the stride subsample of the July FRI/PL8 sweeps is retired, #54) · clients = FULL population · adapted logit (25/10) · soft coverage (Σx ≤ 1, unserved at BIG on BOTH sides): every area brackets S1 & S2",
-    `Aggregated frontier over ${AGG ? AGG.LINEAR.n_regions : DISJOINT.length} disjoint areas (exact by separability)` + (AGG ? `, bracketing ${["LINEAR", "LOGISTIC"].map((fn) => `${[AGG[fn].S1 && "S1", AGG[fn].S2 && "S2"].filter(Boolean).join(" and ")} under ${fn}`).join(", ")}` : "") + ` (${pr(PG.agg)})`,
+    `Aggregated frontier over ${AGG ? AGG.LINEAR.n_regions : DISJOINT.length} disjoint areas (exact by separability)` + (AGG ? `, bracketing ${(() => { const b = (fn) => [AGG[fn].S1 && "S1", AGG[fn].S2 && "S2"].filter(Boolean).join(" and "); return b("LINEAR") === b("LOGISTIC") ? `${b("LINEAR")} under both LINEAR and LOGISTIC` : ["LINEAR", "LOGISTIC"].map((fn) => `${b(fn)} under ${fn}`).join(", "); })()}` : "") + ` (${pr(PG.agg)})`,
     `✚ S1/S2 travel by degree of urbanisation (DEGURBA 2021, four classes), all ${DISJOINT.length} areas (${pr(PG.degurba)})`,
     "Improvement rectangle (raw + relative), diagonal crossing + λ — Lewis's “cross-lambda” (his p21) —, point-cloud with projections; ranked lists by policy typology — by relative potential (LINEAR) " + listAnd(TOP_REL) + " lead now; the Italian lead of earlier decks was missing data",
     "REGIO review worked in: choice set (" + pr(PG.choice) + "), λ-tangency (" + pr(PG.tangent) + "), logistic parametrised (" + pr(PG.logistic) + "), bounds on TOTAL cost only (" + pr(PG.multistart) + "), €100,000 a placeholder everywhere",
@@ -853,12 +853,12 @@ function scopeSlide() {
     { x: 0.45, y: 1.0, w: 12.5, h: 0.42, fontSize: 10, color: MUTED, fontFace: "Calibri", valign: "top" });
 
   const panel = (x, tint, fill, head, sub, rows, foot) => {
-    slide.addShape(pptx.ShapeType.roundRect, { x, y: 1.55, w: 6.25, h: 4.35, rectRadius: 0.05, fill: { color: fill }, line: { color: tint, width: 1 } });
+    slide.addShape(pptx.ShapeType.roundRect, { x, y: 1.55, w: 6.25, h: 4.15, rectRadius: 0.05, fill: { color: fill }, line: { color: tint, width: 1 } });
     slide.addText(head, { x: x + 0.22, y: 1.64, w: 5.85, h: 0.3, fontSize: 13.5, bold: true, color: tint, fontFace: "Calibri" });
     slide.addText(sub, { x: x + 0.22, y: 1.95, w: 5.85, h: 0.62, fontSize: 10, color: INK, fontFace: "Calibri", valign: "top" });
     slide.addText(rows.map((t) => ({ text: t, options: { bullet: { indent: 12 }, breakLine: true } })),
       { x: x + 0.24, y: 2.6, w: 5.8, h: 2.5, fontSize: 9.5, color: INK, fontFace: "Calibri", lineSpacingMultiple: 1.0, paraSpaceAfter: 5, valign: "top" });
-    slide.addText(foot, { x: x + 0.24, y: 5.28, w: 5.8, h: 0.55, fontSize: 9.5, bold: true, color: tint, fontFace: "Calibri", valign: "top" });
+    slide.addText(foot, { x: x + 0.24, y: 5.1, w: 5.8, h: 0.55, fontSize: 9.5, bold: true, color: tint, fontFace: "Calibri", valign: "top" });
   };
 
   panel(0.4, "1E7A52", "F0F6F2",
@@ -878,11 +878,22 @@ function scopeSlide() {
      "No other area comes near the threshold: it is 100% or far below."],
     "Portugal: baseline travel −62% · mean 8.64 → 3.47 min · figures now cover the MAINLAND ONLY");
 
-  slide.addShape(pptx.ShapeType.roundRect, { x: 0.4, y: 6.05, w: 12.75, h: 0.62, rectRadius: 0.05, fill: { color: "F2F5F8" }, line: { color: "5B6B7B", width: 1 } });
+  slide.addShape(pptx.ShapeType.roundRect, { x: 0.4, y: 5.85, w: 12.75, h: 0.82, rectRadius: 0.05, fill: { color: "F2F5F8" }, line: { color: "5B6B7B", width: 1 } });
   slide.addText([
     { text: "⚠ Not comparable with the previous deck, and Italy not with the previous one either.  ", options: { bold: true, color: "B9791C" } },
-    { text: "Both rules change which residents are counted, so baselines, frontiers and the ranked lists all shift. And since 7 Sep the Italian pharmacies are the OECD-geolocated Ministry of Health list — 20,635 instead of the ESPON shapefile's 12,991 (ITF 1,951 → 4,955): the “improvement potential” the earlier decks ranked ITF and ITG first on was mostly pharmacies missing from the DATA. Hungary (3,094, OECD-geocoded) and Finland (797) came in September, Bulgaria, Croatia, Romania and Spain in December (Romania and Spain as their NUTS-1 regions, Spain without the Canary Islands): " + SWEPT.length + " areas swept, " + DISJOINT.length + " disjoint in the aggregate.", options: { color: INK } },
-  ], { x: 0.6, y: 6.13, w: 12.4, h: 0.5, fontSize: 9.3, fontFace: "Calibri", valign: "top" });
+    { text: "Both rules change which residents are counted, so baselines, frontiers and the ranked lists all shift. And since 7 Sep the Italian pharmacies are the OECD-geolocated Ministry of Health list — 20,635 instead of the ESPON shapefile's 12,991 (ITF 1,951 → 4,955): the “improvement potential” the earlier decks ranked ITF and ITG first on was mostly pharmacies missing from the DATA. Hungary (OECD-geocoded; 3,210 since the OECD file of 23 Dec) and Finland (797) came in September, Bulgaria, Croatia, Romania and Spain in December (Romania and Spain as their NUTS-1 regions, Spain without the Canary Islands): " + SWEPT.length + " areas swept, " + DISJOINT.length + " disjoint in the aggregate.", options: { color: INK } },
+  ], { x: 0.6, y: 5.93, w: 12.4, h: 0.72, fontSize: 9.3, fontFace: "Calibri", valign: "top" });
+
+  // Known gaps in the study-area boundaries, found with the #56 grids (26 Dec 2026) and recorded,
+  // not repaired before the delivery of January 2027. The coastal estimate and the Swedish count
+  // are the #56 check's figures; the Portuguese island cells come from the sweep's baseline.
+  const PT = DISJOINT.find((e) => e.region === "Portugal")?.func.LINEAR?.baseline;
+  const ptText = PT && PT.unreach_cells
+    ? `; and ${PT.unreach_cells} populated cells on the Azores and Madeira (${nf0(PT.unreach_pop)} residents) escape the exclusion in box 2, because their centres lie outside the NUTS polygons, so they stay in as unreachable`
+    : "";
+  slide.addText("Known gaps in the study-area boundaries, recorded and not repaired before the January 2027 delivery: a coastal 1-km cell whose centre lies in the sea belongs to no study area (estimated 2.0 million residents, 0.58% of the 343 million in the study, most in Spain, Italy and Norway); "
+    + "areas swept as NUTS-1 regions count residents whose pharmacies within 120 min all lie across a regional border as unreachable (Sweden: 37,425)" + ptText + ".",
+    { x: 0.5, y: 6.78, w: 12.33, h: 0.55, fontSize: 8.3, italic: true, color: MUTED, fontFace: "Calibri", valign: "top" });
 }
 
 // method in lp_run.jl (multistart_round / swap_round! / travel_of), and why the

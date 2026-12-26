@@ -4,15 +4,17 @@
 # Quit (COM may attach to a running PowerPoint where the base deck is open).
 #
 #   powershell -File merge_deck.ps1 [-Base lambda_sweep4.pptx] [-Insert region_summary.pptx]
-#                                   [-Out lambda_sweep6.pptx] [-KeepFirst 4]
+#                                   [-Out lambda_sweep6.1.pptx] [-KeepFirst 4]
 param(
   [string]$Base    = "$PSScriptRoot\lambda_sweep4.pptx",
   [string]$Insert  = "$PSScriptRoot\region_summary.pptx",
-  [string]$Out     = "$PSScriptRoot\lambda_sweep6.pptx",
+  [string]$Out     = "$PSScriptRoot\lambda_sweep6.1.pptx",
   [int]   $KeepFirst = 4,
   [int]   $MapsSlide = 0   # 0 = skip (default since 15 Sep 2026: build_deck.mjs generates the NL maps slide from the S1/S2 arrows); 6 = the hand-made GeoDMS screenshot of 21 May 2026 in $Base, carried over after the NL results slide
 )
 $ErrorActionPreference = "Stop"
+# PowerPoint resolves a relative SaveAs path against its own folder (Documents), not ours
+if (-not [IO.Path]::IsPathRooted($Out)) { $Out = Join-Path (Get-Location) $Out }
 $copy = Join-Path $env:TEMP ("deck_merge_{0}.pptx" -f ([guid]::NewGuid().ToString("N").Substring(0,8)))
 Copy-Item $Base $copy -Force
 

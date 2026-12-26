@@ -2,11 +2,11 @@
 # Idempotent: first DELETES any existing analysis slides (matched by title prefix),
 # then appends the current doc\charts\*.png set. Safe to re-run after regenerating
 # the charts (e.g. interp1 -> interp2) without duplicating slides.
-#   powershell -File doc\rebuild_analysis_slides.ps1 [-Deck doc\lambda_sweep6.pptx]
+#   powershell -File doc\rebuild_analysis_slides.ps1 [-Deck doc\lambda_sweep6.1.pptx]
 # The notes name pages of the deck and the number of areas as {P_...} and {AREAS}, filled in from
 # doc\deck_pages.json and doc\agg_data.json (build_deck.mjs, build_charts.py); the Netherlands figures {NL_...}
 # come from doc\deck_data.json.
-param([string]$Deck = "doc\lambda_sweep6.pptx")
+param([string]$Deck = "doc\lambda_sweep6.1.pptx")
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $PSScriptRoot)   # repo root
 

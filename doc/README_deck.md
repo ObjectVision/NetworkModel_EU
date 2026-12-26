@@ -1,6 +1,6 @@
 # Lambda-sweep results deck — generation pipeline
 
-The per-region results deck (`lambda_sweep6.pptx` since 26 December 2026; each version is
+The per-region results deck (`lambda_sweep6.1.pptx` since 26 December 2026; each version is
 a new file, earlier ones keep their names) is **generated from the sweep logs**, not
 hand-edited. Three concept slides come from `lambda_sweep4.pptx` (its slides 2–4; its
 title slide is dropped); every other slide, the title included, is generated.
@@ -36,6 +36,18 @@ cd doc
 #     crossing leaves its pinned pair.
 cd .. && PIN_S1=1 PIN_AREA=Poland TRAVEL_FUNC=LINEAR julia --project=julia_env pin_cross.jl > logs/s1pinrun_Poland_LINEAR.log
 cd doc
+
+# 0d. optional: extra grid points where an LP timed out. run_resweep_batch.ps1 -TailFrom/-TailTo
+#     solves the grid between two w's (SWEEP_TAIL_ONLY=1) and writes logs/tail_<area>_<FUNC>.log,
+#     whose rows step 1 merges; SWEEP_MULTS sets the grid within a decade. Belgium LOGISTIC,
+#     26 Dec 2026: w = 0.002 to 0.005 in steps of 0.0005, where the sweep's step to 0.005 had
+#     hit the hour (it stopped the summed frontier at 0.002). No recompute_mean_t.jl needed:
+#     tail rows log their mean_t with the stranded clients at the cutoff. Their multistart
+#     sets rounded 21-54% above the bound, so step 1b polished them (POLISH_ONLY=Belgium).
+#     The tail run also re-solves its -TailFrom w and overwrites that w's folder, while step 1
+#     keeps the sweep's row there; step 1b then calls that row "stale": put its earlier line
+#     back in doc/full_swap_polish_<FUNC>.csv (its polished set is untouched).
+SWEEP_MULTS=2,2.5,3,3.5,4,4.5,5 powershell -File ../run_resweep_batch.ps1 -Areas Belgium -Funcs LOGISTIC -TailFrom 0.002 -TailTo 0.005 -TailLimit 3600 -Tag be_tail
 
 # 1. parse logs/{sweep,refine,tail}_<region>_<FUNC>.log  ->  doc/deck_data.json
 #    (also writes doc/polish_rows.tsv, the rows with their multistart travel, for step 1b)
@@ -77,9 +89,9 @@ PYTHONIOENCODING=utf-8 python frontier_metrics.py interp3
 npm install        # first time only (installs pptxgenjs locally)
 node build_deck.mjs                 # flags: --only <REGION>, --no-summary, --out <file>
 
-# 4. merge concept slides 1-4 + new slides  ->  doc/lambda_sweep6.pptx  (PowerPoint COM);
+# 4. merge concept slides 1-4 + new slides  ->  doc/lambda_sweep6.1.pptx  (PowerPoint COM);
 #    give a new deck a new name with -Out rather than overwrite an earlier version
-powershell -ExecutionPolicy Bypass -File merge_deck.ps1 -Out lambda_sweep6.pptx
+powershell -ExecutionPolicy Bypass -File merge_deck.ps1 -Out lambda_sweep6.1.pptx
 
 # 5. the analysis section at the end of the deck  (PowerPoint COM; idempotent)
 PYTHONIOENCODING=utf-8 python frontier_metrics.py interp3                    # rectangle, crossing, lambda_cross
@@ -93,7 +105,7 @@ PYTHONIOENCODING=utf-8 python cross_lambda_map_figure.py LOGISTIC 861 169 1963 9
 #    default fits a 1035-px capture, the box above the 2804 x 997 capture of December 2026.
 #    Check the composed figure: a capture on another screen needs another box.
 PYTHONIOENCODING=utf-8 python lambda_axis_chart.py            # the sweep along lambda: AGGREGATE + Netherlands
-powershell -ExecutionPolicy Bypass -File rebuild_analysis_slides.ps1 -Deck doc\lambda_sweep6.pptx   # from the repo root
+powershell -ExecutionPolicy Bypass -File rebuild_analysis_slides.ps1 -Deck doc\lambda_sweep6.1.pptx   # from the repo root
 ```
 
 Step 5 deletes any earlier analysis slides (matched by title prefix) and appends the current
