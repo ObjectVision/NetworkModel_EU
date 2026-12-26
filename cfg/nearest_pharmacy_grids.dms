@@ -1,0 +1,241 @@
+// Travel time and road distance to the nearest current pharmacy per 1 km cell (#56).
+//
+// Reads, per study area, the two tables that the model wrote for the existing pharmacies
+// (Allocate_T in cfg/main/Analyses.dms, DistanceTableExport and ClientExport):
+//   %localDataProjDir%/ExistingPharmacies/<area>_od.arrow : per cell with residents its at most
+//       5 fastest pharmacy cells within 120 minutes, with the travel time t_ij (seconds) and
+//       the length d_ij (km) of that fastest route
+//   %localDataProjDir%/ExistingPharmacies/<area>_i.arrow  : the cells with residents, in the
+//       order of client_rel, with total_pop, the cell centre x, y (EPSG:3035) and the NUTS3 code
+// It needs no road network: the tables are read as they are, read-only.
+//
+// Per study area, and as a mosaic of Europe, it writes three float32 GeoTIFFs on the 1 km grid
+// of the population raster (EPSG:3035):
+//   minutes.tif     : car travel time in minutes to the fastest pharmacy
+//   km_fastest.tif  : road distance in km along that fastest route
+//   km_shortest.tif : the shortest road distance in km over the (at most 5) fastest pharmacies,
+//                     what Allocate_T writes as dist_closest_dest.tiff
+// A cell gets a value only when it has residents and a pharmacy within 120 minutes, and does not
+// lie in a NUTS3 region that the model leaves out (#49: more than half of its cells with residents
+// have no pharmacy within 120 minutes, such as the Azores and Madeira). The grid of a study area
+// covers the rectangle around its cells; the mosaic covers the whole population raster.
+//
+// The mosaic takes every country from its own table where it has one, France, Italy, Sweden and
+// Poland included, and Romania and Spain, which have no table as a whole, from their NUTS-1
+// regions. A table of a NUTS-1 region holds only the cells with a NUTS3 code of that region and
+// only the pharmacies inside it, so it misses the cells outside every NUTS polygon (such as coastal
+// cells) and leaves a cell without a value when its pharmacies within 120 minutes all lie in
+// another region. In the mosaic that remains so for Romania and Spain. The grids of the NUTS-1
+// regions, which the deck and doc/cross_lambda_table.csv sum per country, are written per study
+// area as well.
+//
+// summary.csv in the output folder gives per study area the counts of cells and the population-
+// weighted mean of minutes.tif with the residents without a pharmacy within 120 minutes at 120
+// minutes and the excluded regions left out, to be compared with mean_travel_min_today in
+// doc/cross_lambda_table.csv. The baseline of the sweeps (baseline_metrics in
+// lambda_sweep_simplex.jl) also leaves out the cells that no candidate location reaches within
+// 120 minutes, which makes its mean slightly lower where such cells exist.
+//
+//   GeoDmsRun.exe /L<log> cfg/nearest_pharmacy_grids.dms /Export/Generate
+//   a single area for a test: /Areas/Luxembourg/Write/minutes ... or /Export/GenerateAreas
+container nearest_pharmacy_grids
+{
+	unit<dpoint> LambertEA : SpatialReference = "EPSG:3035";
+
+	container Parameters
+	{
+		parameter<string>  InDir           := '%localDataProjDir%/ExistingPharmacies', Descr = "folder of the OD and client tables of the existing pharmacies, as Allocate_T writes them";
+		parameter<string>  OutDir          := '%localDataProjDir%/NearestPharmacyGrids', Descr = "folder of the grids: one subfolder per study area, and mosaic";
+		parameter<float32> SecondsPerMinute := 60f, Descr = "t_ij in the OD table is in seconds";
+		parameter<float32> MaxMinutes      := 120f, Descr = "the cut-off of the OD table, max_traveltime_to_facility in cfg/main/ModelParameters.dms; residents without a pharmacy within it count at this value in the mean of summary.csv, as in the baseline of the sweeps (MAX_TRAVELTIME_MIN in settings.jl)";
+		parameter<float32> ExcludeShare    := 0.5f, Descr = "a NUTS3 region is left out (#49) when more than this share of its cells with residents has no pharmacy within MaxMinutes; EXCLUDE_SHARE in settings.jl";
+		parameter<uint32>  NutsCodeLength  := 5, Descr = "length of a NUTS3 code; the exclusion rule groups the cells by the NUTS3 code in the client table";
+	}
+
+	// the 1 km grid of the model: Base_grid_1km in cfg/main/Geography.dms is this raster
+	unit<ipoint> Grid1km
+	:	StorageName     = "%NetworkModelDataDir%/Population/pop_2021_1km_ARDECO.tif"
+	,	StorageType     = "gdal.grid"
+	,	StorageReadOnly = "True"
+	,	DialogData      = "LambertEA";
+
+	// the study areas with an OD table for the existing pharmacies; in_mosaic marks those that
+	// together cover each country once (see the header)
+	unit<uint32> AreaList : nrofrows = 59
+	{
+		attribute<string> name : [
+			'Austria','Belgium','Bulgaria','Croatia','Czechia','Denmark','Estonia','Finland','France','Hungary',
+			'Ireland','Italy','Latvia','Lithuania','Luxembourg','Netherlands','Norway','Poland','Portugal','Slovenia','Sweden',
+			'FR1','FRB','FRC','FRD','FRE','FRF','FRG','FRH','FRI','FRJ','FRK','FRL','FRM',
+			'ITC','ITF','ITG','ITH','ITI','SE1','SE2','SE3',
+			'PL2','PL4','PL5','PL6','PL7','PL8','PL9',
+			'RO1','RO2','RO3','RO4','ES1','ES2','ES3','ES4','ES5','ES6'];
+		// the whole country where it has a table of its own; the NUTS-1 regions only where it has not
+		attribute<bool> in_mosaic : [
+			true,true,true,true,true,true,true,true,true,true,
+			true,true,true,true,true,true,true,true,true,true,true,
+			false,false,false,false,false,false,false,false,false,false,false,false,false,
+			false,false,false,false,false,false,false,false,
+			false,false,false,false,false,false,false,
+			true,true,true,true,true,true,true,true,true,true];
+	}
+	unit<uint32> MosaicAreas := select_with_attr_by_cond(AreaList, AreaList/in_mosaic);
+
+	Template Area_T
+	{
+		parameter<string> area;
+		///
+		unit<uint32> Clients
+		:	StorageName     = "=Parameters/InDir + '/' + area + '_i.arrow'"
+		,	StorageType     = "gdal.vect"
+		,	StorageReadOnly = "True"
+		{
+			attribute<uint32>  id;
+			attribute<float32> total_pop;
+			attribute<float64> x;
+			attribute<float64> y;
+			attribute<string>  NUTS;
+		}
+		unit<uint32> OD
+		:	StorageName     = "=Parameters/InDir + '/' + area + '_od.arrow'"
+		,	StorageType     = "gdal.vect"
+		,	StorageReadOnly = "True"
+		{
+			attribute<Clients> client_rel;
+			attribute<float32> t_ij;
+			attribute<float32> d_ij;
+		}
+
+		// per cell with residents: the fastest OD row, and the shortest distance over all its rows
+		attribute<OD>      fastest     (Clients) := min_index(OD/t_ij, OD/client_rel);
+		attribute<bool>    in_od       (Clients) := IsDefined(fastest);
+		attribute<float32> minutes     (Clients) := OD/t_ij[fastest] / Parameters/SecondsPerMinute;
+		attribute<float32> km_fastest  (Clients) := OD/d_ij[fastest];
+		attribute<float32> km_shortest (Clients) := min(OD/d_ij, OD/client_rel);
+
+		// the region exclusion of #49, as excluded_nuts_regions in settings.jl
+		attribute<string>  nuts3       (Clients) := strlen(Clients/NUTS) >= Parameters/NutsCodeLength ? left(Clients/NUTS, Parameters/NutsCodeLength) : '';
+		unit<uint32> Regions := unique(nuts3)
+		{
+			attribute<uint32>  n_cells         := pcount(../region_rel);
+			attribute<uint32>  n_not_in_od     := sum_uint32(!../in_od, ../region_rel);
+			attribute<bool>    excluded        := Values != '' && float32(n_not_in_od) > Parameters/ExcludeShare * float32(n_cells);
+		}
+		attribute<Regions> region_rel  (Clients) := rlookup(nuts3, Regions/Values);
+		attribute<bool>    excluded    (Clients) := Regions/excluded[region_rel];
+		attribute<bool>    valued      (Clients) := in_od && !excluded;
+
+		// the values of the grids: undefined where a cell gets no value
+		attribute<float32> minutes_v     (Clients) := valued ? minutes     : null_f;
+		attribute<float32> km_fastest_v  (Clients) := valued ? km_fastest  : null_f;
+		attribute<float32> km_shortest_v (Clients) := valued ? km_shortest : null_f;
+
+		// the cells on the 1 km grid, and the rectangle around them
+		attribute<Grid1km> cell        (Clients) := point_xy(Clients/x, Clients/y, LambertEA)[Grid1km];
+		parameter<int32>   row0 := min(pointrow(cell));
+		parameter<int32>   col0 := min(pointcol(cell));
+		parameter<int32>   nrow := max(pointrow(cell)) - row0 + 1i;
+		parameter<int32>   ncol := max(pointcol(cell)) - col0 + 1i;
+		unit<dpoint> AreaProto := gridset(
+			  LambertEA
+			, GetProjectionFactor(Grid1km)
+			, GetProjectionOffset(Grid1km) + GetProjectionFactor(Grid1km) * point_xy(float64(col0), float64(row0), LambertEA)
+			, LambertEA);
+		unit<ipoint> AreaGrid := range(AreaProto, point_xy(0i, 0i, ipoint), point_xy(ncol, nrow, ipoint)), DialogData = "LambertEA";
+		attribute<AreaGrid> area_cell  (Clients) := point_xy(Clients/x, Clients/y, LambertEA)[AreaGrid];
+
+		container Write
+		{
+			parameter<string> GDAL_Driver := 'GTiff';
+			unit<uint32> optionSet := range(uint32, 0, 2);
+			attribute<string> GDAL_Options (optionSet) : ['COMPRESS=DEFLATE', 'PREDICTOR=3'];
+
+			attribute<float32> minutes     (AreaGrid) := minutes_v[invert(area_cell)]
+			,	StorageName = "=Parameters/OutDir + '/' + area + '/minutes.tif'", StorageType = "gdalwrite.grid", StorageReadOnly = "False";
+			attribute<float32> km_fastest  (AreaGrid) := km_fastest_v[invert(area_cell)]
+			,	StorageName = "=Parameters/OutDir + '/' + area + '/km_fastest.tif'", StorageType = "gdalwrite.grid", StorageReadOnly = "False";
+			attribute<float32> km_shortest (AreaGrid) := km_shortest_v[invert(area_cell)]
+			,	StorageName = "=Parameters/OutDir + '/' + area + '/km_shortest.tif'", StorageType = "gdalwrite.grid", StorageReadOnly = "False";
+		}
+
+		// the checks of summary.csv
+		parameter<uint32>  n_clients    := #Clients;
+		parameter<uint32>  n_od_rows    := #OD;
+		parameter<uint32>  n_valued     := sum_uint32(valued);
+		parameter<uint32>  n_stranded   := sum_uint32(!in_od && !excluded);
+		parameter<uint32>  n_excluded   := sum_uint32(excluded);
+		parameter<uint32>  n_ids_out_of_order := sum_uint32(Clients/id != id(Clients));
+		parameter<uint32>  max_per_cell := max(pcount(area_cell));
+		parameter<float64> pop          := sum(float64(Clients/total_pop) * float64(!excluded));
+		parameter<float64> pw_mean_minutes := sum(float64(Clients/total_pop) * float64(!excluded) * float64(in_od ? minutes : Parameters/MaxMinutes)) / pop;
+		parameter<string>  excluded_regions := asList(Regions/excluded ? Regions/Values : '', ' ');
+		parameter<float32> max_minutes  := max(minutes_v);
+		parameter<float32> max_km       := max(km_shortest_v);
+		parameter<uint32>  n_km_fastest_lt_shortest := sum_uint32(km_fastest_v < km_shortest_v);
+	}
+
+	container Areas := for_each_ne(AreaList/name, 'Area_T(' + quote(AreaList/name) + ')');
+
+	container Mosaic
+	{
+		unit<uint32> Cells := ='union_unit(' + asList('Areas/' + MosaicAreas/name + '/Clients', ',') + ')'
+		{
+			attribute<Grid1km> cell        := ='union_data(., ' + asList('Areas/' + MosaicAreas/name + '/cell', ',') + ')';
+			attribute<float32> minutes     := ='union_data(., ' + asList('Areas/' + MosaicAreas/name + '/minutes_v', ',') + ')';
+			attribute<float32> km_fastest  := ='union_data(., ' + asList('Areas/' + MosaicAreas/name + '/km_fastest_v', ',') + ')';
+			attribute<float32> km_shortest := ='union_data(., ' + asList('Areas/' + MosaicAreas/name + '/km_shortest_v', ',') + ')';
+		}
+		parameter<uint32> n_cells      := #Cells;
+		parameter<uint32> max_per_cell := max(pcount(Cells/cell));
+
+		container Write
+		{
+			parameter<string> GDAL_Driver := 'GTiff';
+			unit<uint32> optionSet := range(uint32, 0, 2);
+			attribute<string> GDAL_Options (optionSet) : ['COMPRESS=DEFLATE', 'PREDICTOR=3'];
+
+			attribute<float32> minutes     (Grid1km) := Cells/minutes[invert(Cells/cell)]
+			,	StorageName = "=Parameters/OutDir + '/mosaic/minutes.tif'", StorageType = "gdalwrite.grid", StorageReadOnly = "False";
+			attribute<float32> km_fastest  (Grid1km) := Cells/km_fastest[invert(Cells/cell)]
+			,	StorageName = "=Parameters/OutDir + '/mosaic/km_fastest.tif'", StorageType = "gdalwrite.grid", StorageReadOnly = "False";
+			attribute<float32> km_shortest (Grid1km) := Cells/km_shortest[invert(Cells/cell)]
+			,	StorageName = "=Parameters/OutDir + '/mosaic/km_shortest.tif'", StorageType = "gdalwrite.grid", StorageReadOnly = "False";
+		}
+	}
+
+	container Export
+	{
+		attribute<string> Line (AreaList) := ='union_data(AreaList, ' + asList(
+			  quote(AreaList/name) + ' + '';'' + string(Areas/' + AreaList/name + '/n_clients)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/n_od_rows)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/n_valued)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/n_stranded)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/n_excluded)'
+			+ ' + '';'' + Areas/' + AreaList/name + '/excluded_regions'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/n_ids_out_of_order)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/max_per_cell)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/pop)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/pw_mean_minutes)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/max_minutes)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/max_km)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/n_km_fastest_lt_shortest)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/row0) + '';'' + string(Areas/' + AreaList/name + '/col0)'
+			+ ' + '';'' + string(Areas/' + AreaList/name + '/nrow) + '';'' + string(Areas/' + AreaList/name + '/ncol)'
+			, ', ') + ')';
+		parameter<string> Summary := 'area;n_clients;n_od_rows;n_valued;n_stranded;n_excluded;excluded_regions;n_ids_out_of_order;max_per_cell;pop;pw_mean_minutes;max_minutes;max_km;n_km_fastest_lt_shortest;row0;col0;nrow;ncol\n' + asList(Line, '\n') + '\n'
+		,	StorageName = "=Parameters/OutDir + '/summary.csv'", StorageType = "str";
+
+		parameter<string> GenerateAreas := 'Ready', ExplicitSuppliers = "=asList('Areas/' + AreaList/name + '/Write', ';') + ';Export/Summary'";
+		parameter<string> Generate      := 'Ready', ExplicitSuppliers = "=asList('Areas/' + AreaList/name + '/Write', ';') + ';Export/Summary;Mosaic/Write'";
+	}
+
+	// This config is a root of its own: it does not include cfg/main.dms, so it repeats that
+	// file's placeholder. %localDataProjDir% and %SourceDataDir% are GeoDMS's own.
+	container ConfigSettings
+	{
+		container Overridable
+		{
+			parameter<string> NetworkModelDataDir := '%SourceDataDir%/NetworkModel_EU';
+		}
+	}
+}
