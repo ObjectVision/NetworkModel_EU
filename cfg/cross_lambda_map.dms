@@ -1,11 +1,12 @@
 // Cross-lambda per study area as shapefiles and as a thematic map (17 Sep 2026, for Chris Jacobs).
 //
-// Joins doc/cross_lambda_table.csv (cross_lambda_table.py: one row per area, 16 countries +
-// 28 NUTS-1 regions) to the NUTS 2021 polygons (EPSG:3035) and writes three shapefiles under
-// doc/shp/: the 19 countries (France, Italy, Sweden and Poland summed from their NUTS-1
-// regions), the NUTS-1 regions, and all 47 rows of the csv in one file. The
-// country polygon is the NUTS-0 polygon, except Portugal, whose study area is the mainland
-// (PT1 Continente; the Azores and Madeira are excluded from the model, #49). The map colours
+// Joins doc/cross_lambda_table.csv (cross_lambda_table.py: one row per area, the countries
+// swept whole, the countries summed from their NUTS-1 regions, and those regions) to the NUTS
+// 2021 polygons (EPSG:3035) and writes three shapefiles under doc/shp/: the countries, the
+// NUTS-1 regions, and all rows of the csv in one file. The country polygon is the NUTS-0
+// polygon, except Portugal, whose study area is the mainland (PT1 Continente; the Azores and
+// Madeira are excluded from the model, #49), and France and Spain, whose study areas are the
+// union of their NUTS-1 regions without the overseas regions and the Canary Islands. The map colours
 // XLAM_LIN (/map/xlam_class) and XLAM_LOG (/map/xlam_class_log), the cross-lambda under the LINEAR
 // and the LOGISTIC cost function, green (low) -> yellow -> red (high).
 //
@@ -71,27 +72,31 @@ container cross_lambda_map
 	}
 
 	// country name in the csv -> NUTS code of its study-area polygon
-	unit<uint32> country_codes : NrOfRows = 19
+	unit<uint32> country_codes : NrOfRows = 23
 	{
-		attribute<string> name : ['Netherlands','Luxembourg','Estonia','Latvia','Slovenia','Lithuania','Ireland','Norway','Denmark','Austria','Portugal','Czechia','Belgium','Poland','Hungary','Finland','France','Italy','Sweden'];
-		attribute<string> code : ['NL','LU','EE','LV','SI','LT','IE','NO','DK','AT','PT1','CZ','BE','PL','HU','FI','FR_STUDY','IT','SE'];
+		attribute<string> name : ['Netherlands','Luxembourg','Estonia','Latvia','Slovenia','Lithuania','Ireland','Norway','Denmark','Austria','Portugal','Czechia','Belgium','Poland','Hungary','Finland','France','Italy','Sweden','Bulgaria','Croatia','Romania','Spain'];
+		attribute<string> code : ['NL','LU','EE','LV','SI','LT','IE','NO','DK','AT','PT1','CZ','BE','PL','HU','FI','FR_STUDY','IT','SE','BG','HR','RO','ES_STUDY'];
 	}
-	// France's study area is its 13 NUTS-1 regions (mainland + Corse): the NUTS-0 polygon would
-	// add the overseas regions (FRY), so the country polygon is the union of those regions
-	unit<uint32> fr_parts := select_with_attr_by_cond(nuts, nuts/LEVL_CODE == 1i && nuts/CNTR_CODE == 'FR' && nuts/NUTS_ID != 'FRY')
+	// France's study area is its 13 NUTS-1 regions (mainland + Corse) and Spain's its regions
+	// ES1-ES6: the NUTS-0 polygons would add the overseas regions (FRY) and the Canary Islands
+	// (ES7), so each country polygon is the union of those regions
+	unit<uint32> study_parts := select_with_attr_by_cond(nuts, nuts/LEVL_CODE == 1i
+		&& ((nuts/CNTR_CODE == 'FR' && nuts/NUTS_ID != 'FRY') || (nuts/CNTR_CODE == 'ES' && nuts/NUTS_ID != 'ES7')))
 	{
-		attribute<one> one_rel := const(0[one], .);
+		attribute<study> study_rel := rlookup(CNTR_CODE, study/cntr);
 	}
-	unit<uint32> one : NrOfRows = 1
+	unit<uint32> study : NrOfRows = 2
 	{
-		attribute<LambertEA> fr_geometry (poly) := geos_union_polygon(fr_parts/geometry, fr_parts/one_rel);
+		attribute<string>    cntr : ['FR', 'ES'];
+		attribute<string>    code : ['FR_STUDY', 'ES_STUDY'];
+		attribute<LambertEA> geometry (poly) := geos_union_polygon(study_parts/geometry, study_parts/study_rel);
 	}
-	// the polygons a row can point to: the NUTS file plus France's study area under 'FR_STUDY'
+	// the polygons a row can point to: the NUTS file plus the study areas of France and Spain
 	// (a union_unit rather than a ternary on geometry: a ternary loses the polygon composition)
-	unit<uint32> polys := union_unit(nuts, one)
+	unit<uint32> polys := union_unit(nuts, study)
 	{
-		attribute<LambertEA> geometry (poly) := union_data(., nuts/geometry, one/fr_geometry);
-		attribute<string>    code            := union_data(., nuts/NUTS_ID, const('FR_STUDY', one));
+		attribute<LambertEA> geometry (poly) := union_data(., nuts/geometry, study/geometry);
+		attribute<string>    code            := union_data(., nuts/NUTS_ID, study/code);
 	}
 
 	// classes of the LINEAR cross-lambda for the map: green (low) -> yellow -> red (high)
@@ -145,7 +150,7 @@ container cross_lambda_map
 		attribute<string>    COUNTRY    := csv/country;
 		attribute<bool>      is_country := substr(LEVEL, 0, 7) == 'country';
 		attribute<string>    poly_code  := is_country ? country_codes/code[rlookup(AREA, country_codes/name)] : AREA;
-		attribute<string>    nuts_id    := poly_code == 'FR_STUDY' ? 'FR' : poly_code;
+		attribute<string>    nuts_id    := poly_code == 'FR_STUDY' ? 'FR' : poly_code == 'ES_STUDY' ? 'ES' : poly_code;
 		attribute<polys>     polys_rel  := rlookup(poly_code, polys/code);
 		attribute<nuts>      nuts_rel   := rlookup(nuts_id, nuts/NUTS_ID);
 		attribute<LambertEA> geometry   (poly) := polys/geometry[polys_rel];

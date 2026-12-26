@@ -24,7 +24,6 @@ CH = os.path.join(DOC, "charts")
 os.makedirs(CH, exist_ok=True)
 FUNCS = ["LINEAR", "LOGISTIC"]
 METRIC = os.environ.get("METRIC_SUFFIX", "interp3")
-SKIP = {"Poland", "Poland_sweep", "France", "Italy", "Sweden"}   # not disjoint areas: the direct Poland sweep and the four NUTS-1 aggregates
 
 # archetype colours as on the OECD-archetype map of Lewis's deck (p23)
 ARCH_COLOR = {"1": "#6DB33F", "2": "#3B2A4E", "3": "#3FA9E0", "4": "#F0812E"}
@@ -33,6 +32,8 @@ ARCH_NAME = {"1": "1 rule-of-law-anchored", "2": "2 consensual-pluralist",
 
 m = json.load(open(os.path.join(DOC, f"frontier_metrics_{METRIC}.json"), encoding="utf-8"))
 deck = {e["region"]: e for e in json.load(open(os.path.join(DOC, "deck_data.json"), encoding="utf-8"))}
+SKIP = {"Poland_sweep"} | {r for r, e in deck.items() if e.get("aggregated_from")}   # not disjoint areas: the direct
+# Poland sweep and every country summed from its NUTS-1 areas (France, Italy, Sweden, Poland, Romania, Spain)
 typ = {}
 with open(os.path.join(DOC, "policy_typology.csv"), encoding="utf-8") as fh:
     for row in csv.DictReader(fh):

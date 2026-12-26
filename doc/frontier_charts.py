@@ -16,9 +16,11 @@ FUNCS = ["LINEAR", "LOGISTIC"]
 
 # Policy typology (doc/Typology_Countries_to_share.pptx): colour = formalisation
 # degree (the deck's legend chips); archetype Type 1–4 annotated on each label.
-FORM_COLOR = {"HIGH": "#C0392B", "MEDIUM": "#E67E22", "LOW": "#27AE60", "VARIES": "#8E44AD"}
-FORM_ORDER = ["HIGH", "MEDIUM", "LOW", "VARIES"]
-FORM_NAME = {"HIGH": "HIGH formalisation", "MEDIUM": "MEDIUM", "LOW": "LOW", "VARIES": "VARIES"}
+# NONE: an area without a row in policy_typology.csv (a country not yet added to policy_typology.py)
+# is drawn grey, not given a formalisation class it does not have
+FORM_COLOR = {"HIGH": "#C0392B", "MEDIUM": "#E67E22", "LOW": "#27AE60", "VARIES": "#8E44AD", "NONE": "#9AA5B1"}
+FORM_ORDER = ["HIGH", "MEDIUM", "LOW", "VARIES", "NONE"]
+FORM_NAME = {"HIGH": "HIGH formalisation", "MEDIUM": "MEDIUM", "LOW": "LOW", "VARIES": "VARIES", "NONE": "no typology"}
 
 METRIC = os.environ.get("METRIC_SUFFIX", "interp1")
 m = json.load(open(os.path.join(ROOT, "doc", f"frontier_metrics_{METRIC}.json"), encoding="utf-8"))
@@ -27,11 +29,14 @@ with open(os.path.join(ROOT, "doc", "policy_typology.csv"), encoding="utf-8") as
     for row in csv.DictReader(fh):
         typ[row["region"]] = row
 # Aggregate uses PL NUTS-1, not country Poland — drop it from these region views.
-SKIP = {"Poland", "Poland_sweep", "France", "Italy", "Sweden"}   # not disjoint areas: the direct Poland sweep and the four NUTS-1 aggregates
+# not disjoint areas: the direct Poland sweep and every country summed from its NUTS-1 areas
+# (aggregated_from in deck_data.json: France, Italy, Sweden, Poland, Romania, Spain)
+_deck = json.load(open(os.path.join(ROOT, "doc", "deck_data.json"), encoding="utf-8"))
+SKIP = {"Poland_sweep"} | {e["region"] for e in _deck if e.get("aggregated_from")}
 
 
 def form_of(reg):
-    return typ.get(reg, {}).get("formalisation", "LOW")
+    return typ.get(reg, {}).get("formalisation") or "NONE"
 
 
 def label_of(reg):

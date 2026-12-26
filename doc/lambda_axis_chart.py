@@ -44,7 +44,9 @@ from matplotlib.lines import Line2D
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from build_charts import aggregate_fd, RELAX, MULTI, BASE, INK, OUT   # palette + charts dir
+from build_charts import aggregate_fd, segments, RELAX, MULTI, BASE, INK, OUT   # palette + charts dir
+
+GAP = "#B8C2CC"         # faint dotted bridge over w's where an LP did not solve (same as build_charts)
 
 FMIN = 100000            # FACILITY_MIN_COSTS (settings.jl); λ = w · FMIN, a placeholder €
 CNT_LO = "#F0B27A"       # LP-relaxed count Σy* (dashed)
@@ -56,12 +58,15 @@ plt.rcParams.update({
 })
 
 
-def crossing(rows, key, target, out):
+def crossing(rows, key, target, out, failed=()):
     """Walk the w-sorted sweep rows; where `key` brackets `target`, return (λ, value of
     `out`) there — λ log-interpolated, `out` linear in `key`. None when not bracketed.
-    Same rule as the deck's S1/S2 tables (build_deck.mjs lambdaTableSlide)."""
+    Same rule as the deck's S1/S2 tables (build_deck.mjs lambdaTableSlide), which never
+    interpolate across a w where the LP did not solve (`failed`)."""
     rs = [r for r in rows if r.get("w", 0) > 0 and r.get(key) is not None]
     for a, b in zip(rs, rs[1:]):
+        if any(a["w"] < f < b["w"] for f in failed):
+            continue
         xa, xb = a[key], b[key]
         if xa == xb or not (min(xa, xb) <= target <= max(xa, xb)):
             continue
@@ -85,10 +90,11 @@ def scen_lambda(fd, key):
     crosses today's travel — its level is that travel. None when not bracketed."""
     rows = sorted([r for r in fd["rows"] if r["w"] > 0], key=lambda r: r["w"])
     base = fd["baseline"]
+    failed = fd.get("failed_w", [])
     if key == "S1":
-        hit = crossing(rows, "n_open", base["cells"], "n_open")
+        hit = crossing(rows, "n_open", base["cells"], "n_open", failed)
         return (hit[0], base["cells"]) if hit else None
-    hit = crossing(rows, "multi", base["cost"], "multi")
+    hit = crossing(rows, "multi", base["cost"], "multi", failed)
     return (hit[0], base["cost"]) if hit else None
 
 
@@ -100,10 +106,23 @@ def panel(ax, fd, fn, title, count_lim):
     scale = 1e6
     ulabel = "M person-minutes" if fn == "LINEAR" else "M person·c(t)"
 
+    # A run of rows ends where an LP between them did not solve (time limit, failed_w);
+    # each run is drawn on its own and the gap only gets a faint dotted bridge, so no
+    # line suggests a course that was not computed.
+    segs = [sorted(s, key=lambda r: r["w"]) for s in segments(rows, fd.get("failed_w", []))]
+    L = lambda s: [r["w"] * FMIN for r in s]
+
+    def bridge(axis, val):
+        for a, b in zip(segs, segs[1:]):
+            axis.plot([a[-1]["w"] * FMIN, b[0]["w"] * FMIN], [val(a[-1]), val(b[0])],
+                      color=GAP, lw=0.9, ls=(0, (1, 2)), zorder=2)
+
     # LEFT: the two travel-cost bounds
-    ax.plot(lam, [r.get("lb", r["relax"]) / scale for r in rows], color=RELAX, lw=1.6, ls=(0, (5, 2)),
-            marker=".", ms=3.5, zorder=3)
-    ax.plot(lam, [r["multi"] / scale for r in rows], color=MULTI, lw=1.8, marker=".", ms=3.5, zorder=4)
+    for s in segs:
+        ax.plot(L(s), [r.get("lb", r["relax"]) / scale for r in s], color=RELAX, lw=1.6, ls=(0, (5, 2)),
+                marker=".", ms=3.5, zorder=3)
+        ax.plot(L(s), [r["multi"] / scale for r in s], color=MULTI, lw=1.8, marker=".", ms=3.5, zorder=4)
+    bridge(ax, lambda r: r["multi"] / scale)
     ax.axhline(base["cost"] / scale, color=MULTI, lw=0.9, ls=":", alpha=0.8, zorder=2)
     ax.set_xscale("log")
     ax.set_xlabel("λ — price per location  (€, placeholder €100 000 · w)", color=INK)
@@ -117,8 +136,10 @@ def panel(ax, fd, fn, title, count_lim):
     # within half a facility; the dashed Σy* is drawn ON TOP so it shows through the
     # solid n_open and the reader sees that they coincide rather than that one is missing.
     axr = ax.twinx()
-    axr.plot(lam, [r["n_open"] for r in rows], color=CNT_HI, lw=1.8, marker=".", ms=3.5, zorder=3)
-    axr.plot(lam, [r["sum_y"] for r in rows], color=CNT_LO, lw=1.2, ls=(0, (4, 3)), zorder=4)
+    for s in segs:
+        axr.plot(L(s), [r["n_open"] for r in s], color=CNT_HI, lw=1.8, marker=".", ms=3.5, zorder=3)
+        axr.plot(L(s), [r["sum_y"] for r in s], color=CNT_LO, lw=1.2, ls=(0, (4, 3)), zorder=4)
+    bridge(axr, lambda r: r["n_open"])
     axr.axhline(base["cells"], color=CNT_HI, lw=0.9, ls=":", alpha=0.8, zorder=2)
     axr.set_yscale("log")
     axr.set_ylim(*count_lim)          # shared between the panels: same height = same count
@@ -158,7 +179,7 @@ def panel(ax, fd, fn, title, count_lim):
                         xy=(xleft, tv), xytext=(3, -3), textcoords="offset points",
                         fontsize=7, color=col, ha="left", va="top", zorder=6)
 
-    return axr
+    return axr, len(segs) > 1
 
 
 def render(region, entries):
@@ -171,14 +192,14 @@ def render(region, entries):
         if entries.get(fn):
             counts.append(entries[fn]["baseline"]["cells"])
     count_lim = (min(counts) / 1.4, max(counts) * 1.4) if counts else (1, 10)
-    drawn = 0
+    drawn, gapped = 0, False
     for ax, fn in zip(axes, ("LINEAR", "LOGISTIC")):
         fd = entries.get(fn)
         if not fd or not fd.get("rows"):
             ax.set_axis_off()
             ax.text(0.5, 0.5, f"no {fn} sweep", ha="center", va="center", color="#7A8794")
             continue
-        panel(ax, fd, fn, title, count_lim)
+        gapped |= panel(ax, fd, fn, title, count_lim)[1]
         drawn += 1
     handles = [
         Line2D([], [], color=RELAX, lw=1.6, ls=(0, (5, 2)), label="travel cost lower bound — LP relaxation"),
@@ -187,6 +208,8 @@ def render(region, entries):
         Line2D([], [], color=CNT_HI, lw=1.8, label="facilities — integer n_open = round(Σy*) of the multistart set"),
         Line2D([], [], color=BASE, lw=0.9, ls=":", label="baseline (★): travel on the left axis, count on the right"),
     ]
+    if gapped:
+        handles.append(Line2D([], [], color=GAP, lw=0.9, ls=(0, (1, 2)), label="not computed (LP time limit)"))
     fig.legend(handles=handles, loc="lower center", ncol=3, fontsize=7.5, frameon=False,
                bbox_to_anchor=(0.5, 0.0))
     os.makedirs(OUT, exist_ok=True)

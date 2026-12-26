@@ -4,11 +4,11 @@
 # Quit (COM may attach to a running PowerPoint where the base deck is open).
 #
 #   powershell -File merge_deck.ps1 [-Base lambda_sweep4.pptx] [-Insert region_summary.pptx]
-#                                   [-Out lambda_sweep5.pptx] [-KeepFirst 4]
+#                                   [-Out lambda_sweep6.pptx] [-KeepFirst 4]
 param(
   [string]$Base    = "$PSScriptRoot\lambda_sweep4.pptx",
   [string]$Insert  = "$PSScriptRoot\region_summary.pptx",
-  [string]$Out     = "$PSScriptRoot\lambda_sweep5.pptx",
+  [string]$Out     = "$PSScriptRoot\lambda_sweep6.pptx",
   [int]   $KeepFirst = 4,
   [int]   $MapsSlide = 0   # 0 = skip (default since 15 Sep 2026: build_deck.mjs generates the NL maps slide from the S1/S2 arrows); 6 = the hand-made GeoDMS screenshot of 21 May 2026 in $Base, carried over after the NL results slide
 )
@@ -76,17 +76,27 @@ function Move-ByMarker([string]$pattern, [int]$target) {
 # descriptives slides go straight after the agenda. The two slides sharing a title are
 # told apart by their subtitle. Then the model block, then (BN 41/42) the tangent
 # diagram right before the kept "Scenarios" slide, and multistart after it.
-Move-ByMarker "how far is today's network from the frontier" 1
-Move-ByMarker "Proposed agenda" 2
-Move-ByMarker "RESIDENTS PER PHARMACY[\s\S]*per country" 3
-Move-ByMarker "RESIDENTS PER PHARMACY[\s\S]*key NUTS1" 4
-Move-ByMarker "PER 1 KM. LOCATION[\s\S]*per country" 5
-Move-ByMarker "PER 1 KM. LOCATION[\s\S]*key NUTS1" 6
-Move-ByMarker "The optimization problem" 7
-Move-ByMarker "What the model covers" 8
-Move-ByMarker "The choice set" 9
-Move-ByMarker "How one .* picks one point" 10
-Move-ByMarker "How multistart rounds" 12
+# The targets come from build_deck.mjs (deck_pages.json): the number of descriptive tables, and
+# so every page after them, follows the data. Moved in increasing page order, the base deck's
+# scenario, Pareto and integrality slides end up between the model slides by themselves.
+$pagesFile = Join-Path (Split-Path $Insert) "deck_pages.json"
+$pages = Get-Content $pagesFile -Raw -Encoding UTF8 | ConvertFrom-Json
+foreach ($mv in $pages.moves) { Move-ByMarker $mv.marker ([int]$mv.page) }
+# page references the base deck's slides carry as fixed text
+foreach ($pt in $pages.patches) {
+  $hit = $false
+  foreach ($sl in $deck.Slides) {
+    $txt = ""
+    foreach ($sh in $sl.Shapes) { if ($sh.HasTextFrame) { $txt += $sh.TextFrame.TextRange.Text } }
+    if (-not $txt.Contains($pt.marker)) { continue }
+    foreach ($sh in $sl.Shapes) {
+      if ($sh.HasTextFrame -and $sh.TextFrame.TextRange.Text.Contains($pt.find)) {
+        $null = $sh.TextFrame.TextRange.Replace($pt.find, $pt.repl); $hit = $true
+      }
+    }
+  }
+  if ($hit) { Write-Host "page reference $($pt.find) -> $($pt.repl) on '$($pt.marker)'" } else { Write-Warning "page reference $($pt.find) not found on '$($pt.marker)'" }
+}
 
 # ppSaveAsOpenXMLPresentation = 24
 $deck.SaveAs($Out, 24)

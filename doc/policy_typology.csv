@@ -1,8 +1,16 @@
 region,iso,country,archetype,archetype_name,formalisation,color
 Austria,AT,Austria,1,Rule-of-law–anchored,HIGH,C0392B
 Belgium,BE,Belgium,1,Rule-of-law–anchored,MEDIUM,E67E22
+Bulgaria,BG,Bulgaria,3,Public-interest majoritarian,LOW,27AE60
+Croatia,HR,Croatia,1,Rule-of-law–anchored,MEDIUM,E67E22
 Czechia,CZ,Czechia,3,Public-interest majoritarian,LOW,27AE60
 Denmark,DK,Denmark,2,Consensual-pluralist,HIGH,C0392B
+ES1,ES,Spain,1,Rule-of-law–anchored,HIGH,C0392B
+ES2,ES,Spain,1,Rule-of-law–anchored,HIGH,C0392B
+ES3,ES,Spain,1,Rule-of-law–anchored,HIGH,C0392B
+ES4,ES,Spain,1,Rule-of-law–anchored,HIGH,C0392B
+ES5,ES,Spain,1,Rule-of-law–anchored,HIGH,C0392B
+ES6,ES,Spain,1,Rule-of-law–anchored,HIGH,C0392B
 Estonia,EE,Estonia,2,Consensual-pluralist,MEDIUM,E67E22
 FR1,FR,France,1,Rule-of-law–anchored,HIGH,C0392B
 FRB,FR,France,1,Rule-of-law–anchored,HIGH,C0392B
@@ -39,6 +47,10 @@ PL8,PL,Poland,1,Rule-of-law–anchored,HIGH,C0392B
 PL9,PL,Poland,1,Rule-of-law–anchored,HIGH,C0392B
 Poland,PL,Poland,1,Rule-of-law–anchored,HIGH,C0392B
 Portugal,PT,Portugal,1,Rule-of-law–anchored,HIGH,C0392B
+RO1,RO,Romania,3,Public-interest majoritarian,LOW,27AE60
+RO2,RO,Romania,3,Public-interest majoritarian,LOW,27AE60
+RO3,RO,Romania,3,Public-interest majoritarian,LOW,27AE60
+RO4,RO,Romania,3,Public-interest majoritarian,LOW,27AE60
 SE1,SE,Sweden,3,Public-interest majoritarian,LOW,27AE60
 SE2,SE,Sweden,3,Public-interest majoritarian,LOW,27AE60
 SE3,SE,Sweden,3,Public-interest majoritarian,LOW,27AE60

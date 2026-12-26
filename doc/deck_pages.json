@@ -1,0 +1,137 @@
+{
+ "pages": {
+  "title": 1,
+  "agenda": 2,
+  "desc": [
+   3,
+   8
+  ],
+  "opt": 9,
+  "scope": 10,
+  "choice": 11,
+  "tangent": 12,
+  "scenBase": 13,
+  "multistart": 14,
+  "pareto": 15,
+  "integrality": 16,
+  "cap": 17,
+  "regions": [
+   18,
+   74
+  ],
+  "agg": 75,
+  "degurba": [
+   76,
+   77
+  ],
+  "tables": [
+   78,
+   80
+  ],
+  "summary": 81,
+  "roadmap": 82,
+  "logistic": 83,
+  "term": 84,
+  "laxis": [
+   85,
+   86
+  ],
+  "cloud": [
+   87,
+   88
+  ],
+  "rankCross": [
+   89,
+   90
+  ],
+  "xmap": [
+   91,
+   92
+  ],
+  "scatter": [
+   93,
+   94
+  ],
+  "rect": [
+   95,
+   98
+  ],
+  "last": 98
+ },
+ "moves": [
+  {
+   "marker": "how far is today's network from the frontier",
+   "page": 1
+  },
+  {
+   "marker": "Proposed agenda",
+   "page": 2
+  },
+  {
+   "marker": "BASELINE · RESIDENTS PER PHARMACY[\\s\\S]*— per country",
+   "page": 3
+  },
+  {
+   "marker": "BASELINE · RESIDENTS PER PHARMACY[\\s\\S]*— key NUTS1 regions \\(FR / IT / SE\\)",
+   "page": 4
+  },
+  {
+   "marker": "BASELINE · RESIDENTS PER PHARMACY[\\s\\S]*— key NUTS1 regions \\(RO / ES\\)",
+   "page": 5
+  },
+  {
+   "marker": "BASELINE · RESIDENTS PER 1 KM² LOCATION[\\s\\S]*— per country",
+   "page": 6
+  },
+  {
+   "marker": "BASELINE · RESIDENTS PER 1 KM² LOCATION[\\s\\S]*— key NUTS1 regions \\(FR / IT / SE\\)",
+   "page": 7
+  },
+  {
+   "marker": "BASELINE · RESIDENTS PER 1 KM² LOCATION[\\s\\S]*— key NUTS1 regions \\(RO / ES\\)",
+   "page": 8
+  },
+  {
+   "marker": "The optimization problem",
+   "page": 9
+  },
+  {
+   "marker": "What the model covers",
+   "page": 10
+  },
+  {
+   "marker": "The choice set",
+   "page": 11
+  },
+  {
+   "marker": "How one .* picks one point",
+   "page": 12
+  },
+  {
+   "marker": "How multistart rounds",
+   "page": 14
+  }
+ ],
+ "patches": [
+  {
+   "marker": "Scenarios and what the sweep computes",
+   "find": "(p7)",
+   "repl": "(p9)"
+  },
+  {
+   "marker": "WHAT THE SWEEP TRACES",
+   "find": "(p72)",
+   "repl": "(p89–90)"
+  },
+  {
+   "marker": "Scenarios and what the sweep computes",
+   "find": "within max(1, 0.2%)",
+   "repl": "within 1% or one location"
+  },
+  {
+   "marker": "Scenarios and what the sweep computes",
+   "find": "within 0.2%;",
+   "repl": "within 1%;"
+  }
+ ]
+}

@@ -160,6 +160,9 @@ def aggregate_group(parts, fn):
     base = dict(cells=sum(e["func"][fn]["baseline"]["cells"] for e in regs),
                 cost=sum(e["func"][fn]["baseline"]["cost"] for e in regs),
                 mean_t=sum(e["func"][fn]["baseline"]["mean_t"] * pop[e["region"]] for e in regs) / tot)
+    for k in ("pop", "unreach_cells", "unreach_pop"):
+        if all(k in e["func"][fn]["baseline"] for e in regs):
+            base[k] = sum(e["func"][fn]["baseline"][k] for e in regs)
     scen = {}
     for lbl, key, target in (("S1", "sum_y", base["cells"]), ("S2", "multi", base["cost"])):
         pt = _cross(rows, key, target, key == "sum_y")
@@ -296,6 +299,13 @@ def parse(path):
         m = re.search(r"mean travel time \(min\):\s+" + FLT, ln)
         if m and "mean_t" not in base:
             base["mean_t"] = num(m.group(1))
+        m = re.search(r"total client population:\s+(\d+)", ln)
+        if m and "pop" not in base:
+            base["pop"] = int(m.group(1))
+        # residents with no existing pharmacy within t_max, priced at BIG in the baseline
+        m = re.search(r"unreachable clients:\s+(\d+) cells / (\d+) residents", ln)
+        if m and "unreach_cells" not in base:
+            base["unreach_cells"], base["unreach_pop"] = int(m.group(1)), int(m.group(2))
 
     # Combined sweep table
     rows, in_tbl, seen = [], False, False
@@ -368,6 +378,14 @@ def parse(path):
     return base, rows, scen
 
 
+FAILED_RE = re.compile(r"LP at w=" + FLT + r" FAILED")
+
+
+def failed_ws(path):
+    """The w's at which the LP of this log did not solve (time limit or otherwise)."""
+    return {num(m.group(1)) for m in FAILED_RE.finditer(open(path, encoding="utf-8", errors="replace").read())}
+
+
 def main():
     out = []
     # Optional partial-deck filter: DECK_ONLY="Netherlands,ITG,..." restricts to a subset
@@ -388,6 +406,7 @@ def main():
             if not os.path.exists(p):
                 continue
             base, rows, scen = parse(p)
+            failed = failed_ws(p)
             # A refine-only rerun (#52: SWEEP_STOP_AFTER_REFINE=1, written to
             # logs/refine_<reg>_<FN>.log) pins S1/S2 by bisection without re-sweeping the
             # frontier. When it is newer than the sweep it supplies the S1/S2 summary, and
@@ -396,6 +415,7 @@ def main():
             rp = os.path.join(ROOT, "logs", f"refine_{logreg}_{fn}.log")
             if os.path.exists(rp) and os.path.getmtime(rp) > os.path.getmtime(p):
                 rbase, rrows, rscen = parse(rp)
+                failed |= failed_ws(rp)
                 if rscen.get("S1") and rscen.get("S2"):
                     have = {round(r["w"], 9) for r in rows}
                     rows = sorted(rows + [r for r in rrows if round(r["w"], 9) not in have],
@@ -408,6 +428,7 @@ def main():
             tp = os.path.join(ROOT, "logs", f"tail_{logreg}_{fn}.log")
             if os.path.exists(tp) and os.path.getmtime(tp) > os.path.getmtime(p):
                 _, trows, _ = parse(tp)
+                failed |= failed_ws(tp)
                 have = {round(r["w"], 9) for r in rows}
                 rows = sorted(rows + [r for r in trows if round(r["w"], 9) not in have],
                               key=lambda r: r["w"])
@@ -419,6 +440,7 @@ def main():
             for pp in pin_logs.pin_log_paths("pin", logreg, fn):
                 if os.path.getmtime(pp) > os.path.getmtime(p):
                     _, prows, _ = parse(pp)
+                    failed |= failed_ws(pp)
                     have = {round(r["w"], 9) for r in rows}
                     rows = sorted(rows + [r for r in prows if round(r["w"], 9) not in have],
                                   key=lambda r: r["w"])
@@ -435,6 +457,7 @@ def main():
             sp = os.path.join(ROOT, "logs", f"s1pin_{logreg}_{fn}.log")
             if os.path.exists(sp) and os.path.getmtime(sp) > os.path.getmtime(p):
                 _, srows, sscen = parse(sp)
+                failed |= failed_ws(sp)
                 have = {round(r["w"], 9) for r in rows}
                 rows = sorted(rows + [r for r in srows if round(r["w"], 9) not in have],
                               key=lambda r: r["w"])
@@ -444,7 +467,11 @@ def main():
                 scen["S1"] = s1_new
             apply_polish(logreg, fn, rows, scen)
             warn_s2_shift(reg, fn, base, rows, scen)
-            entry["func"][fn] = {"baseline": base, "rows": rows, "scen": scen}
+            # the w's no log solved: a chart must not draw the frontier across them. A row
+            # logs its w to 5 significant digits and a failure to full precision, so a failed
+            # w that another log solved is matched within a relative 2e-4.
+            failed_w = sorted(f for f in failed if not any(abs(r["w"] - f) <= 2e-4 * f for r in rows))
+            entry["func"][fn] = {"baseline": base, "rows": rows, "scen": scen, "failed_w": failed_w}
             ok = True
         if ok:
             out.append(entry)

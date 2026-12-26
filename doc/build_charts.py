@@ -84,6 +84,23 @@ def fmt_cost(ax):
     ax.yaxis.get_offset_text().set_fontsize(7)
 
 
+def segments(rows, failed):
+    """Split rows (any order) into runs between which no LP failed: two rows adjacent in w
+    with a failed w (failed_w of build_deck_data.py, e.g. a time limit) strictly between
+    them end one run and start the next, so a chart draws no line across w's never solved.
+    Each run comes back sorted by sum_y, as the charts draw it."""
+    rs = sorted(rows, key=lambda r: r["w"])
+    out, cur = [], []
+    for r in rs:
+        if cur and any(cur[-1]["w"] < f < r["w"] for f in failed):
+            out.append(cur)
+            cur = []
+        cur.append(r)
+    if cur:
+        out.append(cur)
+    return [sorted(s, key=lambda r: r["sum_y"]) for s in out]
+
+
 def render(region, fn, fd):
     s1_pt, s2_pt = interp_s1_s2(fd)
     rows = window(fd, s1_pt, s2_pt)
@@ -101,17 +118,27 @@ def render(region, fn, fd):
     # renamed from the opaque "log₁₀(w)"; the offset is constant, +5, so the curve shape is
     # unchanged). (frac_y dropped 6-Jul — integrality is still in the S1/S2 table.)
     FMIN = 100000  # FACILITY_MIN_COSTS (settings.jl); λ = w · FMIN
-    logλ = [math.log10(r["w"] * FMIN) for r in rows if r["w"] > 0]
+    segs = segments(rows, fd.get("failed_w", []))
     ax_w = ax.twinx()
-    ax_w.plot(sxw, logλ, color=WCOL, lw=1.1, marker=".", ms=4, ls=(0, (4, 2)), zorder=3)
+    for sg in segs:
+        sw = [r for r in sg if r["w"] > 0]
+        ax_w.plot([r["sum_y"] for r in sw], [math.log10(r["w"] * FMIN) for r in sw],
+                  color=WCOL, lw=1.1, marker=".", ms=4, ls=(0, (4, 2)), zorder=3)
     ax_w.set_ylabel("log₁₀(facility cost weight €)", color=WCOL, fontsize=8)
     ax_w.tick_params(axis="y", colors=WCOL, labelsize=7.5)
 
     # cost bounds. The multistart integer solution is the UPPER bound (solid blue), drawn
     # first/underneath; the LP relaxation is the LOWER bound (dashed grey), drawn ON TOP so
     # both stay visible where they nearly coincide (Maarten 8-Jul).
-    ax.plot(sx, multi, color=MULTI, lw=2.4, marker="o", ms=4.2, zorder=5, label="cost upperbound")
-    ax.plot(sx, relax, color=RELAX, lw=1.7, ls="--", marker="o", ms=3.4, zorder=7, label="cost lowerbound")
+    # A run of rows ends where an LP between them did not solve (segments); the gap is
+    # bridged only by a faint dotted line, so the chart suggests no course that was not computed.
+    for sg in segs:
+        ax.plot([r["sum_y"] for r in sg], [r["multi"] for r in sg], color=MULTI, lw=2.4, marker="o", ms=4.2, zorder=5)
+        ax.plot([r["sum_y"] for r in sg], [r["relax"] for r in sg], color=RELAX, lw=1.7, ls="--", marker="o", ms=3.4, zorder=7)
+    by_w = sorted(segs, key=lambda s: min(r["w"] for r in s))
+    for a, b in zip(by_w, by_w[1:]):
+        pa, pb = max(a, key=lambda r: r["w"]), min(b, key=lambda r: r["w"])
+        ax.plot([pa["sum_y"], pb["sum_y"]], [pa["multi"], pb["multi"]], color="#B8C2CC", lw=0.9, ls=(0, (1, 2)), zorder=4)
 
     # baseline (current network): point at (cells, cost) + reference lines
     ax.axhline(base["cost"], color=BASE, ls=":", lw=1.0, alpha=0.55, zorder=4)
@@ -160,6 +187,8 @@ def render(region, fn, fd):
         Line2D([0], [0], color=S1C, marker="D", ls="none", ms=6, label="S1 (interp: baseline count)"),
         Line2D([0], [0], color=S2C, marker="s", ls="none", ms=6, label="S2 (interp: baseline travel)"),
     ]
+    if len(segs) > 1:
+        handles.append(Line2D([0], [0], color="#B8C2CC", lw=0.9, ls=(0, (1, 2)), label="not computed (LP time limit)"))
     ax.legend(handles=handles, loc="lower left", fontsize=6.6, framealpha=0.85,
               borderpad=0.4, handlelength=1.6, labelspacing=0.3)
 
@@ -206,9 +235,11 @@ def render_logistic():
 # aggregate upper bound). Only w values present in EVERY area are aggregated (the
 # coarse grid; region-specific fine-sweep w's drop out of the intersection).
 # Poland-country is EXCLUDED whenever its NUTS-1 regions are present (disjointness).
-def _interp_at(rows, w):
+def _interp_at(rows, w, failed=()):
     """Log-w interpolate sum_y/relax/multi/frac at w from a region's sorted rows.
-    Exact at the region's own grid points; assumes w within [rows0.w, rows-1.w]."""
+    Exact at the region's own grid points; assumes w within [rows0.w, rows-1.w].
+    None when an LP failed between the two rows around w (failed_w): the area was not
+    solved there, so interpolating would present a course that was never computed."""
     lo, hi = None, None
     for r in rows:
         if r["w"] <= w and (lo is None or r["w"] > lo["w"]):
@@ -219,6 +250,8 @@ def _interp_at(rows, w):
         return None
     if lo["w"] == hi["w"]:
         return lo
+    if any(lo["w"] < x < hi["w"] for x in failed):
+        return None
     f = (math.log(w) - math.log(lo["w"])) / (math.log(hi["w"]) - math.log(lo["w"]))
     mix = lambda k: lo[k] + f * (hi[k] - lo[k])
     # lb: the Lagrangian bound at the row's integer count (#55); rows from a
@@ -254,12 +287,13 @@ def aggregate_fd(data, fn):
     w_lo = max(rows[0]["w"] for rows in per.values())
     w_hi = min(rows[-1]["w"] for rows in per.values())
     union = sorted(set(round(r["w"], 12) for rows in per.values() for r in rows if w_lo <= r["w"] <= w_hi))
-    rows = []
+    fail = {e["region"]: e["func"][fn].get("failed_w", []) for e in regs}
+    rows, skipped = [], []
     for w in union:
         agg = dict(w=w, sum_y=0.0, relax=0.0, lb=0.0, multi=0.0, n_open=0.0, frac=0.0, mean_t=0.0)
         ok = True
         for reg, rr in per.items():
-            v = _interp_at(rr, w)
+            v = _interp_at(rr, w, fail[reg])
             if v is None:
                 ok = False
                 break
@@ -269,6 +303,8 @@ def aggregate_fd(data, fn):
         if ok:
             agg["n_open"] = round(agg["n_open"]); agg["frac"] = round(agg["frac"])
             rows.append(agg)
+        else:
+            skipped.append(w)        # some area has no LP solution around w
     base = dict(cells=sum(e["func"][fn]["baseline"]["cells"] for e in regs),
                 cost=sum(e["func"][fn]["baseline"]["cost"] for e in regs),
                 mean_t=0.0)
@@ -277,7 +313,7 @@ def aggregate_fd(data, fn):
     s1 = min(rows, key=lambda r: abs(r["sum_y"] - base["cells"])) if min(sxs) <= base["cells"] <= max(sxs) else None
     s2 = min(rows, key=lambda r: abs(r["multi"] - base["cost"])) if min(mts) <= base["cost"] <= max(mts) else None
     scen = {k: dict(v) for k, v in (("S1", s1), ("S2", s2)) if v}
-    return {"rows": rows, "baseline": base, "scen": scen,
+    return {"rows": rows, "baseline": base, "scen": scen, "failed_w": skipped,
             "n_regions": len(regs), "w_lo": w_lo, "w_hi": w_hi}
 
 
@@ -292,8 +328,23 @@ def render_aggregate(data):
         regs, w_lo, w_hi = fd["n_regions"], fd["w_lo"], fd["w_hi"]
         render("AGGREGATE", fn, fd)
         by_sx = sorted(rows, key=lambda r: r["sum_y"])
+        # where the computed aggregate stops short: the areas without an LP solution around the
+        # first skipped w, with the gap between their solved w's (the slide names them)
+        blockers = []
+        if fd["failed_w"]:
+            first = min(fd["failed_w"])
+            for e in data:
+                F = e["func"].get(fn)
+                if e.get("aggregated_from") or e["region"] == "Poland_sweep" or not F:
+                    continue
+                ws = sorted(r["w"] for r in F["rows"] if r["w"] > 0)
+                lo = max([x for x in ws if x <= first], default=None)
+                hi = min([x for x in ws if x >= first], default=None)
+                if lo is not None and hi is not None and lo < hi and any(lo < f < hi for f in F.get("failed_w", [])):
+                    blockers.append({"region": e["region"], "w_lo": lo, "w_hi": hi})
         agg_out[fn] = {"n_regions": regs, "n_w": len(rows), "baseline": base,
-                       "S1": s1, "S2": s2, "few": by_sx[0], "many": by_sx[-1]}
+                       "S1": s1, "S2": s2, "few": by_sx[0], "many": by_sx[-1],
+                       "n_skipped": len(fd["failed_w"]), "blockers": blockers}
         print(f"  [aggregate {fn}] {regs} areas, {len(rows)} union w-points in "
               f"[{w_lo:g}, {w_hi:g}]; baseline {base['cells']} cells / {base['cost']:.3e}; "
               f"S1 bracketed: {s1 is not None}, S2 bracketed: {s2 is not None}")

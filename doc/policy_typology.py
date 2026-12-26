@@ -24,11 +24,15 @@ COUNTRY = {
     "HU": ("Hungary", 1, "HIGH"),     # slide 13: quota + distance + dispensing physicians (#53)
     "PT": ("Portugal", 1, "HIGH"),  "SI": ("Slovenia", 1, "HIGH"),
     "LV": ("Latvia", 1, "MEDIUM"),
+    "HR": ("Croatia", 1, "MEDIUM"),   # slides 11 and 13 (added December 2026 with the new study areas)
+    "ES": ("Spain", 1, "HIGH"),       # slides 11 and 13: "Spain (national)"
     "DK": ("Denmark", 2, "HIGH"),   "EE": ("Estonia", 2, "MEDIUM"),
     "FI": ("Finland", 2, "HIGH"),     # slide 14: Fimea-planned + branches + equalisation (#44)
     "CZ": ("Czechia", 3, "LOW"),    "IE": ("Ireland", 3, "LOW"),
     "LT": ("Lithuania", 3, "LOW"),  "NL": ("Netherlands", 3, "LOW"),
     "NO": ("Norway", 3, "LOW"),     "SE": ("Sweden", 3, "LOW"),
+    "BG": ("Bulgaria", 3, "LOW"),     # slides 11 and 15
+    "RO": ("Romania", 3, "LOW"),      # slides 11 and 15: "Asymmetric urban/rural regime"
 }
 
 # modeled region -> country ISO
@@ -37,11 +41,14 @@ REGION_ISO = {
     "Slovenia": "SI", "Lithuania": "LT", "Ireland": "IE", "Norway": "NO",
     "Denmark": "DK", "Austria": "AT", "Portugal": "PT", "Czechia": "CZ",
     "Belgium": "BE", "Poland": "PL", "Hungary": "HU", "Finland": "FI",
+    "Bulgaria": "BG", "Croatia": "HR",
     **{r: "FR" for r in ("FR1", "FRB", "FRC", "FRD", "FRE", "FRF", "FRG",
                           "FRH", "FRI", "FRJ", "FRK", "FRL", "FRM")},
     **{r: "IT" for r in ("ITC", "ITF", "ITG", "ITH", "ITI")},
     **{r: "SE" for r in ("SE1", "SE2", "SE3")},
     **{r: "PL" for r in ("PL2", "PL4", "PL5", "PL6", "PL7", "PL8", "PL9")},
+    **{r: "RO" for r in ("RO1", "RO2", "RO3", "RO4")},
+    **{r: "ES" for r in ("ES1", "ES2", "ES3", "ES4", "ES5", "ES6")},
 }
 
 rows = []
