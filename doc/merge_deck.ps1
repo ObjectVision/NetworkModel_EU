@@ -28,6 +28,26 @@ for ($i = $deck.Slides.Count; $i -gt $KeepFirst; $i--) { $deck.Slides.Item($i).D
 $n = $deck.Slides.InsertFromFile($Insert, $KeepFirst)
 Write-Host "inserted $n slides -> total $($deck.Slides.Count)"
 
+# InsertFromFile gives the inserted slides the base deck's master background and drops their
+# own, so the dark summary slide came out with white text on white (slide 64 of deck 5, 81 of
+# deck 6). Copy each generated slide's own solid background back from a read-only copy of $Insert.
+$insCopy = Join-Path $env:TEMP ("insert_{0}.pptx" -f ([guid]::NewGuid().ToString("N").Substring(0,8)))
+Copy-Item $Insert $insCopy -Force
+$src = $pp.Presentations.Open($insCopy, $mso::msoTrue, $mso::msoFalse, $mso::msoFalse)
+$nbg = 0
+for ($i = 1; $i -le $n; $i++) {
+  $s = $src.Slides.Item($i)
+  if ($s.FollowMasterBackground -ne 0 -or $s.Background.Fill.Type -ne 1) { continue }   # 1 = msoFillSolid
+  $d = $deck.Slides.Item($KeepFirst + $i)
+  $d.FollowMasterBackground = $mso::msoFalse
+  $d.Background.Fill.Solid()
+  $d.Background.Fill.ForeColor.RGB = $s.Background.Fill.ForeColor.RGB
+  $nbg++
+}
+$src.Close()
+Remove-Item $insCopy -Force -ErrorAction SilentlyContinue
+Write-Host "restored the own background of $nbg inserted slides"
+
 # drop the base deck's hand-written title slide (May 2026, never updated); the generator's
 # title slide replaces it and is moved to position 1 below. Found by marker so the base
 # file itself need not change.
